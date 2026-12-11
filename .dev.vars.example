@@ -1,0 +1,4 @@
+JWT_SECRET=change-me-to-a-long-random-string
+ENC_KEY=change-me-to-a-long-random-string
+SITE_URL=http://localhost:8800
+AI_OFF=1

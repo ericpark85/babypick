@@ -1,0 +1,28 @@
+const BASE='http://localhost:8800';
+async function api(m,p,b,t){const r=await fetch(BASE+p,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json();}
+const rnd=Math.random().toString(36).slice(2,7);
+const s=await api('POST','/api/auth/signup',{email:`s${rnd}@ex.com`,password:'password123',name:'테스트',consent:true});const A=s.tokens.access;
+console.log('SIGNUP',JSON.stringify(s).slice(0,400));
+const ymd=d=>new Date(Date.now()+9*3600e3-d*86400e3).toISOString().slice(0,10);
+const bb=await api('POST','/api/babies',{name:'콩이',birth_date:ymd(200),gender:'M',birth_weight_g:3300},A);
+await api('POST','/api/care',{baby_id:bb.id,category:'FEEDING',value:{type:'formula',ml:150}},A);
+await api('POST','/api/care',{baby_id:bb.id,category:'GROWTH',value:{weight_kg:7.5,height_cm:66}},A);
+await api('POST','/api/care',{baby_id:bb.id,category:'BABY_FOOD',value:{menu:'소고기 미음',foods:['소고기']}},A);
+await api('POST','/api/me/location',{lat:37.5172,lng:127.0473},A);
+const show=async(p,n=900)=>console.log('\n##',p,JSON.stringify(await api('GET',p,undefined,A)).slice(0,n));
+await show('/api/me',1500);
+await show('/api/summary?baby_id='+bb.id,1500);
+await show('/api/care?baby_id='+bb.id,700);
+await show('/api/schedules?baby_id='+bb.id,900);
+await show('/api/growth?baby_id='+bb.id,500);
+await show('/api/foods?baby_id='+bb.id,900);
+await show('/api/supplies',300);
+await show('/api/notifications',500);
+await show('/api/family',600);
+await show('/api/market/feed',600);
+await show('/api/local/places?filter=open',600);
+await show('/api/community/posts',600);
+const c=await api('POST','/api/chat',{text:'방금 분유 160 먹었어',baby_id:bb.id},A);console.log('\n## chat',JSON.stringify(c).slice(0,1200));
+const c2=await api('POST','/api/chat',{text:'리포트 만들어줘',baby_id:bb.id},A);console.log('\n## chat report',JSON.stringify(c2).slice(0,600));
+const c3=await api('POST','/api/chat',{text:'다음주 화요일 오후 3시 소아과 예약',baby_id:bb.id},A);console.log('\n## chat sched',JSON.stringify(c3).slice(0,600));
+const rp=await api('POST','/api/reports',{baby_id:bb.id,days:7},A);await show('/api/reports/'+rp.id,2500);

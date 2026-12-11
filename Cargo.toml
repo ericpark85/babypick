@@ -1,0 +1,27 @@
+[package]
+name = "babypick"
+version = "1.0.0"
+edition = "2021"
+description = "BabyPick — AI 육아 슈퍼앱 API (Cloudflare Workers, Rust)"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+worker = { version = "0.9", features = ["d1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = { version = "0.3", features = ["wasm_js"] }
+sha2 = { version = "0.10", default-features = false }
+hmac = "0.12"
+base64 = "0.22"
+urlencoding = "2"
+regex-lite = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

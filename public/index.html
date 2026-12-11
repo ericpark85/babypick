@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>베이비픽 BabyPick — 말로 남기는 육아 기록, 기록을 아는 AI 상담</title>
+<meta name="description" content="수유·기저귀·수면을 말 한마디로 기록하고, 우리 아기 기록을 바탕으로 AI에게 물어보세요. 예방접종·검진 일정 자동 관리, 진료용 요약 리포트, 동네 야간 소아과와 육아 마켓까지.">
+<meta name="theme-color" content="#faf6ef">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:title" content="베이비픽 BabyPick — AI 육아 기록·상담">
+<meta property="og:description" content="말로 남기는 육아 기록, 기록을 아는 AI 상담, 접종 일정, 동네 소아과, 육아 마켓.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="/assets/base.css">
+<style>
+  .hero { max-width: 1080px; margin: 0 auto; padding: 28px 20px 12px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
+  .hero h1 { font-size: 40px; line-height: 1.22; letter-spacing: -.03em; margin-bottom: 16px; }
+  .hero h1 em { font-style: normal; color: var(--brand); }
+  .hero p.lead { font-size: 17px; color: var(--ink-2); max-width: 30em; }
+  .cta { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0 10px; }
+  .cta .btn { min-height: 50px; padding: 0 22px; font-size: 16px; }
+  .phone { background: var(--paper); border: 1px solid var(--line); border-radius: 28px; padding: 18px; box-shadow: 0 10px 40px rgba(35,32,28,.10); max-width: 360px; margin-left: auto; }
+  .bubble { border-radius: 16px; padding: 10px 13px; margin: 8px 0; font-size: 14px; max-width: 86%; }
+  .bubble.me { background: var(--ink); color: #fff; margin-left: auto; border-bottom-right-radius: 6px; }
+  .bubble.ai { background: var(--line-2); border-bottom-left-radius: 6px; }
+  .mini-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; background: #fff; margin: 6px 0; }
+  .mini-card b { color: var(--sage); }
+  .sec { max-width: 1080px; margin: 0 auto; padding: 40px 20px; }
+  .sec > h2 { font-size: 26px; letter-spacing: -.02em; }
+  .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; }
+  .feat { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .feat .k { font-size: 12px; font-weight: 700; color: var(--brand); letter-spacing: .04em; }
+  .feat h3 { margin: 6px 0 8px; }
+  .feat p { color: var(--ink-2); font-size: 14px; margin: 0; }
+  .steps { counter-reset: s; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px; }
+  .steps div { counter-increment: s; border-top: 3px solid var(--ink); padding-top: 10px; font-size: 14px; color: var(--ink-2); }
+  .steps div::before { content: counter(s, decimal-leading-zero); display: block; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+  .safety { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .faq details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+  .faq summary { cursor: pointer; font-weight: 700; }
+  .faq p { color: var(--ink-2); margin: 8px 0 0; }
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; gap: 20px; }
+    .hero h1 { font-size: 30px; }
+    .phone { margin: 0 auto; }
+    .feats { grid-template-columns: 1fr; }
+    .steps { grid-template-columns: 1fr 1fr; }
+    .safety { grid-template-columns: 1fr; }
+  }
+</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"베이비픽 BabyPick","applicationCategory":"LifestyleApplication","operatingSystem":"Web, Android, iOS (PWA)","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"publisher":{"@type":"Organization","name":"(주)프로토타이","email":"prototie@prototie.net","telephone":"070-8028-2660"}}
+</script>
+</head>
+<body>
+<header class="topbar-simple">
+  <a class="logo" href="/"><img src="/icon.svg" alt="">베이비픽</a>
+  <nav class="row"><a class="btn small ghost" href="#features">기능</a><a class="btn small ghost" href="#safety">안전 원칙</a><a class="btn small dark" href="/app/">시작하기</a></nav>
+</header>
+
+<main>
+  <section class="hero">
+    <div>
+      <span class="chip brand">신생아~24개월 육아 앱</span>
+      <h1>새벽 세 시에도<br><em>말 한마디</em>면 기록 끝.</h1>
+      <p class="lead">"방금 분유 140 먹고 쉬 했어" — 이렇게 말하면 수유·기저귀가 정리되고, 아빠·할머니 폰에도 바로 보입니다. 쌓인 기록을 아는 AI가 걱정되는 순간 차분히 함께 확인해 드려요.</p>
+      <div class="cta">
+        <a class="btn primary" href="/app/">무료로 시작하기</a>
+        <a class="btn" href="/app/#join">초대 코드로 참여</a>
+      </div>
+      <p class="muted" style="font-size:13px">설치 없이 웹에서 바로 쓰고, 홈 화면에 추가하면 앱처럼 열려요.</p>
+    </div>
+    <div class="phone" aria-hidden="true">
+      <div class="row between"><b>콩이 · D+41</b><span class="chip sage">가족 3명 연결</span></div>
+      <div class="bubble me">방금 분유 140 먹고 쉬 했어</div>
+      <div class="mini-card"><b>✓ 저장됨</b> 분유 140ml · 기저귀 소변 (오후 2:10)</div>
+      <div class="bubble ai">오늘 수유 6회 760ml · 소변 5회예요.</div>
+      <div class="bubble me">열이 38.2도인데 괜찮을까?</div>
+      <div class="mini-card" style="border-color:#f0c3bd;background:var(--red-soft)"><b style="color:var(--red)">확인이 필요해요</b><br>생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. 가까운 야간 소아과 · 119</div>
+    </div>
+  </section>
+
+  <section class="sec" id="features">
+    <h2>한 앱에서 끝나는 육아 일</h2>
+    <div class="feats">
+      <div class="feat"><div class="k">기록</div><h3>말·사진으로 남기는 기록</h3><p>대화하듯 말하면 수유·기저귀·수면·체온·투약이 분류돼 저장돼요. 젖병 사진으로 먹은 양을 읽고, 버튼 한 번 기록과 오프라인 기록도 지원합니다.</p></div>
+      <div class="feat"><div class="k">상담</div><h3>우리 아기 기록을 아는 AI</h3><p>최근 7일 기록과 운영팀이 관리하는 육아 자료를 근거로 답해요. 응급 신호는 규칙 엔진이 먼저 잡아 야간 소아과와 119 연결을 띄웁니다.</p></div>
+      <div class="feat"><div class="k">일정</div><h3>접종·검진 자동 일정</h3><p>생년월일만 넣으면 국가예방접종·영유아검진 일정이 만들어지고 D-7, D-1, 당일 알림을 드려요. 조리원 안내문은 사진 한 장으로 등록.</p></div>
+      <div class="feat"><div class="k">진료</div><h3>의사에게 보여줄 요약</h3><p>체온 추이, 투약, 대변 사진, 수유량을 한 장으로 정리해 24시간 만료 링크나 비밀번호로 공유할 수 있어요.</p></div>
+      <div class="feat"><div class="k">동네</div><h3>지금 문 연 소아과·약국</h3><p>야간·달빛어린이병원, 영유아검진 기관을 찾고, 부모들이 남긴 실시간 대기 현황을 확인하세요. 같은 동네·같은 개월 수 커뮤니티도 있어요.</p></div>
+      <div class="feat"><div class="k">마켓</div><h3>월령 맞춤 육아 마켓</h3><p>우리 아기 개월 수에 맞는 동네 물건이 먼저 보여요. 사진 한 장이면 제목·가격 초안을 써 드리고, 개봉 분유·의약품 같은 거래 금지 품목은 걸러 냅니다.</p></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>가족 모두가 같은 화면을 봐요</h2>
+    <div class="steps">
+      <div>아기 프로필을 만들면 접종·검진 일정이 자동으로 채워져요.</div>
+      <div>초대 코드로 배우자·조부모·도우미를 연결하고 권한을 정해요.</div>
+      <div>누가 기록하든 모두의 화면에 바로 반영돼요.</div>
+      <div>도우미 권한은 언제든 한 번에 해제할 수 있어요.</div>
+    </div>
+  </section>
+
+  <section class="sec" id="safety">
+    <h2>안전 원칙</h2>
+    <div class="safety">
+      <div>
+        <h3>진단하지 않습니다</h3>
+        <p class="ink2">베이비픽의 AI 답변은 건강 정보와 참고 가이드예요. 약 용량 지시나 진단을 하지 않으며, 모든 상담 화면에 이 사실을 표시합니다. 아기 상태가 걱정되면 소아청소년과 전문의와 상담하세요.</p>
+      </div>
+      <div>
+        <h3>응급 신호는 규칙이 먼저</h3>
+        <p class="ink2">생후 100일 미만 38℃ 이상 발열, 호흡 곤란, 경련, 혈변 같은 신호는 AI 판단 이전에 규칙으로 먼저 감지해 경고합니다. 위급하면 바로 119에 연락하세요.</p>
+      </div>
+      <div>
+        <h3>기록은 가족 안에서만</h3>
+        <p class="ink2">기록과 사진은 초대한 가족만 볼 수 있고 사진은 암호화해 저장해요. 진료 리포트 공유 링크는 24시간 뒤 자동 만료됩니다.</p>
+      </div>
+      <div>
+        <h3>커뮤니티 개인정보 보호</h3>
+        <p class="ink2">게시글의 전화번호·주소·이메일은 자동으로 가려지고, 신고가 누적된 글은 바로 숨김 처리 후 운영자가 검토합니다.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec faq">
+    <h2>자주 묻는 질문</h2>
+    <details><summary>무료인가요?</summary><p>네, 현재 모든 기능을 무료로 제공합니다. AI 기능은 서비스 안정을 위해 하루 사용량 한도가 있을 수 있어요.</p></details>
+    <details><summary>앱을 설치해야 하나요?</summary><p>웹 브라우저에서 바로 쓸 수 있어요. 휴대폰 브라우저 메뉴의 '홈 화면에 추가'를 누르면 앱처럼 열리고, 인터넷이 잠시 끊겨도 기록이 보관됐다가 연결되면 저장됩니다.</p></details>
+    <details><summary>구글 캘린더와 연동되나요?</summary><p>설정에서 구글 계정을 연결하면 '베이비픽' 전용 캘린더에 접종·검진·예약 일정이 함께 들어가고, 부부 일정이 겹치는지도 확인할 수 있어요.</p></details>
+    <details><summary>탈퇴하면 기록은 어떻게 되나요?</summary><p>설정 &gt; 계정에서 탈퇴하면 개인정보는 즉시 삭제되고, 혼자 쓰던 가족 공간의 기록도 함께 삭제됩니다. 자세한 내용은 개인정보처리방침을 확인해 주세요.</p></details>
+  </section>
+</main>
+
+<footer class="footer">
+  <div style="max-width:1080px;margin:0 auto">
+    <div class="links"><a href="/terms/">서비스 이용약관</a><a href="/privacy/"><b>개인정보처리방침</b></a><a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=5898603334" target="_blank" rel="noopener">사업자정보확인</a></div>
+    (주)프로토타이 · 대표이사 박승현 · 사업자등록번호 589-86-03334 · 통신판매업신고 제2025-서울강남-03320호<br>
+    서울시 강남구 논현로79길 48-1, 작심오피스빌딩 3층 · prototie@prototie.net · 070-8028-2660
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "BabyPick 베이비픽 — AI 육아 기록·상담",
+  "short_name": "베이비픽",
+  "description": "말로 남기는 육아 기록, 기록을 아는 AI 상담, 예방접종·검진 일정, 동네 소아과와 육아 마켓까지.",
+  "lang": "ko",
+  "start_url": "/app/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf6ef",
+  "theme_color": "#faf6ef",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

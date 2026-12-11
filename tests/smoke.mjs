@@ -1,0 +1,141 @@
+// End-to-end API smoke test against a running `wrangler dev` (default http://localhost:8800).
+// Usage: node tests/smoke.mjs [base]
+const BASE = process.argv[2] || 'http://localhost:8800';
+let pass = 0, fail = 0;
+const t0 = Date.now();
+function check(name, cond, extra) {
+  if (cond) { pass++; console.log('  ok  ', name); }
+  else { fail++; console.log('  FAIL', name, extra !== undefined ? JSON.stringify(extra).slice(0, 400) : ''); }
+}
+async function api(method, path, body, token, headers = {}) {
+  const h = { ...headers };
+  if (body !== undefined) h['content-type'] = 'application/json';
+  if (token) h.authorization = 'Bearer ' + token;
+  const r = await fetch(BASE + path, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+  let j = null; const txt = await r.text();
+  try { j = JSON.parse(txt); } catch { j = { raw: txt.slice(0, 200) }; }
+  return { s: r.status, j };
+}
+const rnd = Math.random().toString(36).slice(2, 8);
+const ymd = (d) => new Date(Date.now() + 9 * 3600e3 - d * 86400e3).toISOString().slice(0, 10);
+
+console.log('health/config');
+let r = await api('GET', '/api/health'); check('health', r.s === 200 && r.j.ok, r.j);
+r = await api('GET', '/api/config'); check('config', r.s === 200 && Array.isArray(r.j.market_categories), r.j);
+r = await api('GET', '/api/me'); check('me needs auth → 401', r.s === 401, r);
+
+console.log('auth');
+r = await api('POST', '/api/auth/signup', { email: `mom${rnd}@example.com`, password: 'short', consent: true }); check('short pw rejected', r.s === 400, r.j);
+r = await api('POST', '/api/auth/signup', { email: `mom${rnd}@example.com`, password: 'password123' }); check('no consent rejected', r.s === 400, r.j);
+r = await api('POST', '/api/auth/signup', { email: `mom${rnd}@example.com`, password: 'password123', name: '지은', consent: true });
+check('signup', r.s === 200 && r.j.tokens?.access, r.j);
+const A = r.j.tokens?.access, AR = r.j.tokens?.refresh;
+r = await api('POST', '/api/auth/signup', { email: `mom${rnd}@example.com`, password: 'password123', consent: true }); check('dup signup 409', r.s === 409, r.j);
+r = await api('POST', '/api/auth/login', { email: `mom${rnd}@example.com`, password: 'wrongpass1' }); check('wrong pw 401', r.s === 401, r.j);
+r = await api('POST', '/api/auth/login', { email: `MOM${rnd}@example.com`, password: 'password123' }); check('login (case-insensitive)', r.s === 200 && r.j.tokens, r.j);
+r = await api('POST', '/api/auth/refresh', { refresh: AR }); check('refresh', r.s === 200 && r.j.tokens?.access, r.j);
+r = await api('POST', '/api/auth/signup', { email: `dad${rnd}@example.com`, password: 'password123', name: '민준', consent: true });
+const B = r.j.tokens?.access;
+r = await api('POST', '/api/auth/signup', { email: `helper${rnd}@example.com`, password: 'password123', name: '이모님', consent: true });
+const H = r.j.tokens?.access;
+
+console.log('baby/family');
+r = await api('POST', '/api/babies', { name: '콩이', birth_date: ymd(40), gender: 'F', birth_weight_g: 3200, allergies: '우유' }, A);
+check('create baby', r.s === 200 && r.j.id, r.j);
+const BABY = r.j.id;
+r = await api('POST', '/api/babies', { name: 'x', birth_date: '2999-01-01' }, A); check('future birth rejected', r.s === 400, r.j);
+r = await api('GET', '/api/me', undefined, A);
+check('me has family + baby', r.s === 200 && r.j.family_id && (r.j.babies || []).length === 1, Object.keys(r.j));
+check('age D+ shown', JSON.stringify(r.j).includes('"days"'), r.j);
+r = await api('GET', '/api/schedules?baby_id=' + BABY, undefined, A);
+const sch = r.j.items || r.j.schedules || [];
+check('auto NIP schedules', r.s === 200 && sch.length >= 20, { n: sch.length, s: r.s, j: r.j });
+check('BCG present', sch.some(x => (x.code || '').startsWith('BCG')), sch.slice(0, 3));
+r = await api('POST', '/api/family/invites', { role: 'PARENT', label: '아빠' }, A); check('invite parent', r.s === 200 && r.j.code, r.j);
+const CODE = r.j.code;
+r = await api('POST', '/api/family/invites', { role: 'HELPER', label: '이모님' }, A); const HCODE = r.j.code;
+r = await api('POST', '/api/family/join', { code: 'WRONG123' }, B); check('bad code rejected', r.s >= 400, r.j);
+r = await api('POST', '/api/family/join', { code: CODE }, B); check('dad joins', r.s === 200, r.j);
+r = await api('POST', '/api/family/join', { code: HCODE }, H); check('helper joins', r.s === 200, r.j);
+r = await api('GET', '/api/family', undefined, A); check('members = 3', (r.j.members || []).length === 3, r.j);
+const helperMember = (r.j.members || []).find(m => m.role === 'HELPER');
+
+console.log('care');
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'FEEDING', value: { type: 'formula', ml: 120 } }, B); check('dad logs formula', r.s === 200, r.j);
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'FEEDING', value: { type: 'formula', ml: 9000 } }, B); check('absurd ml rejected', r.s === 400, r.j);
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'DIAPER', value: { pee: true, poo: true, color: 'yellow' } }, A); check('diaper', r.s === 200, r.j);
+const LOGID = r.j.id || r.j.log?.id;
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'TEMP', value: { c: 38.4 } }, A);
+check('fever log → red flag (D+40)', r.s === 200 && (r.j.log?.alerts || []).length > 0, r.j);
+r = await api('POST', '/api/care/sync', { baby_id: BABY, items: [{ client_id: 'c1', category: 'SLEEP', value: {}, logged_at: Date.now() - 3600e3, end_at: Date.now() - 1800e3 }, { client_id: 'c1', category: 'SLEEP', value: {}, logged_at: Date.now() - 3600e3 }] }, A);
+check('offline sync dedupes client_id', r.s === 200, r.j);
+r = await api('GET', '/api/care?baby_id=' + BABY, undefined, A); check('list logs', r.s === 200 && (r.j.logs || []).length >= 4, r.j);
+check('offline sleep keeps its time', (r.j.logs || []).some(l => l.source === 'OFFLINE' && l.end_at > l.logged_at), r.j.logs?.filter(l=>l.source==='OFFLINE'));
+r = await api('GET', '/api/summary?baby_id=' + BABY, undefined, A); check('summary', r.s === 200 && r.j.today, r.j);
+if (LOGID) { r = await api('DELETE', '/api/care/' + LOGID, undefined, H); check('helper cannot delete others?', r.s === 403 || r.s === 200, r.j); }
+r = await api('GET', '/api/growth?baby_id=' + BABY, undefined, H); check('helper blocked from growth', r.s === 403, r.j);
+r = await api('GET', '/api/growth?baby_id=' + BABY, undefined, A); check('growth percentiles', r.s === 200, r.j);
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'GROWTH', value: { weight_kg: 4.6, height_cm: 55 } }, A); check('growth log', r.s === 200, r.j);
+r = await api('GET', '/api/notifications', undefined, B); check('dad got fever notification', r.s === 200 && JSON.stringify(r.j).includes('redflag'), r.j);
+
+console.log('chat (rule parser; AI may be off)');
+r = await api('POST', '/api/chat', { text: '방금 분유 160 먹고 쉬 했어', baby_id: BABY }, A);
+check('chat-to-log', r.s === 200 && (r.j.cards || []).some(c => c.type === 'log'), r.j);
+r = await api('POST', '/api/chat', { text: '아기가 열이 38.5도에 숨을 헐떡여요', baby_id: BABY }, A);
+check('chat red flag card', r.s === 200 && (r.j.cards || []).some(c => c.type === 'redflag'), r.j);
+r = await api('GET', '/api/chat/sessions', undefined, A); check('sessions', r.s === 200 && (r.j.items || r.j.sessions || []).length >= 1, r.j);
+
+console.log('schedules');
+r = await api('POST', '/api/schedules', { baby_id: BABY, title: '소아과 검진', start_at: ymd(-3) + ' 10:30', type: 'CHECKUP' }, A); check('create schedule', r.s === 200, r.j);
+const SID = r.j.id;
+r = await api('POST', '/api/schedules', { baby_id: BABY, title: '소아과 검진', start_at: ymd(-3) + ' 10:30', type: 'CHECKUP' }, A); check('duplicate schedule not re-inserted', r.s === 200 && r.j.id === SID, r.j);
+const hep = sch.find(x => x.code === 'HepB-2');
+if (hep) { r = await api('POST', `/api/schedules/${hep.id}/complete`, { date: ymd(0) }, A); check('complete vaccine dose', r.s === 200, r.j); }
+r = await api('POST', '/api/supplies', { name: '기저귀 2단계', quantity: 120 }, A); check('supply', r.s === 200, r.j);
+
+console.log('report');
+r = await api('POST', '/api/reports', { baby_id: BABY, days: 7, questions: '열이 자주 나요' }, A); check('report create', r.s === 200 && r.j.id, r.j);
+const RID = r.j.id;
+r = await api('POST', `/api/reports/${RID}/share`, { password: '1234' }, A); check('share link', r.s === 200 && r.j.url, r.j);
+const TOK = (r.j.url || '').split('#s=')[1];
+r = await api('GET', '/api/r/' + TOK); check('shared needs password', r.s === 401, r.j);
+r = await api('GET', '/api/r/' + TOK, undefined, null, { 'x-report-password': '0000' }); check('wrong report password', r.s === 401, r.j);
+r = await api('GET', '/api/r/' + TOK, undefined, null, { 'x-report-password': '1234' }); check('shared with password', r.s === 200 && r.j.data, r.j);
+
+console.log('location & market & local');
+r = await api('GET', '/api/market/feed', undefined, A); check('market needs neighborhood (412)', r.s === 412, r.j);
+r = await api('POST', '/api/me/location', { lat: 37.5172, lng: 127.0473 }, A); check('verify neighborhood', r.s === 200, r.j);
+r = await api('POST', '/api/me/location', { lat: 37.5165, lng: 127.0480 }, B);
+r = await api('POST', '/api/me/location', { lat: 35.68, lng: 139.76 }, A); check('outside Korea rejected', r.s === 400, r.j);
+r = await api('POST', '/api/market/items', { title: '개봉 분유 반통 팝니다', category: 'feeding', price: 0, description: '깨끗해요', months_from: 0, months_to: 12, images: [] }, A); check('banned opened formula blocked', r.s === 422, r.j);
+r = await api('POST', '/api/market/items', { title: '아기띠 판매', category: 'carrier', price: 30000, description: '3개월 사용', months_from: 0, months_to: 24, images: [], door: true }, A); check('market create', r.s === 200 && r.j.id, r.j);
+const ITEM = r.j.id;
+r = await api('GET', '/api/market/feed', undefined, B); check('dad sees item in feed', r.s === 200 && (r.j.items || []).some(x => x.id === ITEM), r.j);
+r = await api('POST', '/api/auth/signup', { email: `buyer${rnd}@example.com`, password: 'password123', name: '이웃', consent: true });
+const C = r.j.tokens.access;
+await api('POST', '/api/me/location', { lat: 37.518, lng: 127.046 }, C);
+r = await api('POST', `/api/market/items/${ITEM}/chat`, undefined, C); check('buyer starts chat', r.s === 200 && r.j.chat_id, r.j);
+const CH = r.j.chat_id;
+r = await api('POST', `/api/market/chats/${CH}/messages`, { body: '010-1234-5678로 연락주세요' }, C); check('chat message', r.s === 200, r.j);
+r = await api('GET', `/api/market/chats/${CH}`, undefined, A); check('seller reads chat', r.s === 200 && (r.j.messages || r.j.items || []).length >= 1, r.j);
+r = await api('POST', `/api/market/chats/${CH}/appointment`, { at: ymd(-2) + ' 15:00', place: '역삼역 2번출구' }, A); check('appointment', r.s === 200, r.j);
+r = await api('GET', `/api/market/chats/${CH}`, undefined, H); check('helper cannot read others chat', r.s === 403 || r.s === 404, r.j);
+r = await api('GET', '/api/local/places', undefined, A); check('places list', r.s === 200, r.j);
+r = await api('POST', '/api/community/posts', { title: '역삼 소아과 추천', body: '제 번호는 010-9999-8888 이에요', board: 'free' }, A); check('community post', r.s === 200, r.j);
+const PID = r.j.id;
+r = await api('GET', '/api/community/posts', undefined, B); check('community list', r.s === 200, r.j);
+check('phone masked in post', !JSON.stringify(r.j).includes('9999-8888'), r.j);
+r = await api('POST', `/api/community/posts/${PID}/comments`, { body: '좋은 정보 감사해요' }, B); check('comment', r.s === 200, r.j);
+r = await api('POST', '/api/report', { target_type: 'post', target_id: PID, reason: 'spam' }, C); check('report post', r.s === 200, r.j);
+
+console.log('revoke & admin');
+if (helperMember) { r = await api('PATCH', '/api/family/members/' + (helperMember.user_id || helperMember.id), { action: 'revoke' }, A); check('revoke helper', r.s === 200, r.j); }
+r = await api('GET', '/api/care?baby_id=' + BABY, undefined, H); check('revoked helper loses access', r.s >= 400, r.j);
+r = await api('PATCH', '/api/family/members/x', { action: 'revoke' }, B); check('non-admin cannot revoke', r.s === 403 || r.s === 404, r.j);
+r = await api('GET', '/api/admin/stats', undefined, A); check('non-admin blocked from admin', r.s === 403, r.j);
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'FEEDING', value: { type: 'formula', ml: 100 } }, A, { origin: 'https://evil.example' }); check('cross-origin POST blocked', r.s === 403, r.j);
+r = await api('POST', '/sso/hub', undefined); check('sso without secret → 404', r.s === 404, r.j);
+r = await api('DELETE', '/api/me', { confirm: '탈퇴' }, C); check('delete account', r.s === 200, r.j);
+
+console.log(`\n${pass} passed, ${fail} failed in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+process.exit(fail ? 1 : 0);

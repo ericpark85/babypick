@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>진료 요약 리포트 — 베이비픽</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/base.css">
+<style>
+  body { background: #efe8dc; }
+  .page { max-width: 820px; margin: 20px auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 28px 30px; }
+  .bar { max-width: 820px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: space-between; padding: 0 4px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--ink); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { border: 1px solid var(--line); padding: 5px 6px; text-align: center; }
+  th { background: var(--line-2); font-weight: 700; white-space: nowrap; }
+  td { white-space: nowrap; }
+  .tw { overflow-x: auto; }
+  .tw table { min-width: 600px; }
+  @media print { .tw table { min-width: 0; } }
+  td.l, th.l { text-align: left; }
+  .hot { color: var(--red); font-weight: 800; }
+  .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; font-size: 13px; margin-top: 12px; }
+  .meta div { background: var(--line-2); border-radius: 8px; padding: 7px 9px; }
+  .meta b { display: block; font-size: 11px; color: var(--ink-3); }
+  ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .photos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+  .disc { font-size: 12px; color: var(--ink-3); margin-top: 22px; border-top: 1px solid var(--line); padding-top: 10px; }
+  svg text { font: 10px var(--font); fill: var(--ink-3); }
+  @media (max-width: 600px) { .page { padding: 18px 14px; margin: 10px; } .meta { grid-template-columns: 1fr 1fr; } .photos { grid-template-columns: repeat(3, 1fr); } }
+  @media print { body { background: #fff; } .bar { display: none; } .page { border: 0; margin: 0; padding: 0; max-width: none; } h2 { break-after: avoid; } table, .photos { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="bar"><a class="btn small" href="/app/#reports" id="back">← 앱으로</a><div class="row"><button class="btn small" id="share" hidden>공유 링크</button><button class="btn small primary" onclick="print()">PDF로 저장·인쇄</button></div></div>
+<div class="page" id="root"><p class="muted">불러오는 중…</p></div>
+<script type="module">
+for (const m of ["append", "replaceChildren"]) { const f = Element.prototype[m]; Element.prototype[m] = function (...k) { return f.apply(this, k.flat(Infinity).filter((c) => c != null && c !== false)); }; }
+const root = document.getElementById('root');
+const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) { if (v == null || v === false) continue; if (x === 'class') e.className = v; else if (x.startsWith('on')) e.addEventListener(x.slice(2), v); else e.setAttribute(x, v); } for (const c of k.flat(9)) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c)); return e; };
+const KST = 9 * 3600e3;
+const hm = (ms) => { const d = new Date(ms + KST); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+const hash = location.hash.slice(1);
+const isShare = hash.startsWith('s=');
+const tok = isShare ? hash.slice(2) : null;
+const id = isShare ? null : hash;
+if (isShare) document.getElementById('back').hidden = true;
+
+async function load(pw) {
+  let r;
+  if (isShare) {
+    r = await fetch('/api/r/' + encodeURIComponent(tok), { headers: pw ? { 'x-report-password': pw } : {} });
+  } else {
+    const t = JSON.parse(localStorage.getItem('bp_tokens') || 'null');
+    if (!t) { root.replaceChildren(el('p', {}, '로그인이 필요해요. ', el('a', { href: '/app/' }, '베이비픽 열기'))); return; }
+    r = await fetch('/api/reports/' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + t.access } });
+    if (r.status === 401 && t.refresh) {
+      const rf = await fetch('/api/auth/refresh', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refresh: t.refresh }) });
+      if (rf.ok) { const nt = (await rf.json()).tokens; localStorage.setItem('bp_tokens', JSON.stringify(nt)); r = await fetch('/api/reports/' + encodeURIComponent(id), { headers: { authorization: 'Bearer ' + nt.access } }); }
+    }
+    if (r.status === 401) { root.replaceChildren(el('p', {}, '로그인이 만료되었어요. ', el('a', { href: '/app/' }, '앱에서 다시 로그인'), ' 후 열어 주세요.')); return; }
+  }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && isShare) return askPw(j.error);
+  if (!r.ok) { root.replaceChildren(el('div', { class: 'notice warn' }, j.error || '리포트를 열 수 없어요.')); return; }
+  if (!isShare) { const b = document.getElementById('share'); b.hidden = false; b.onclick = () => (location.href = '/app/#reports'); }
+  draw(j.data, j.expires_at);
+}
+
+function askPw(msg) {
+  const i = el('input', { type: 'password', inputmode: 'numeric', placeholder: '비밀번호', autocomplete: 'off' });
+  const go = () => load(i.value.trim()).catch((e) => alert(e.message));
+  i.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+  root.replaceChildren(el('h1', {}, '비밀번호가 필요한 리포트예요'), msg && msg !== '비밀번호가 필요한 리포트예요.' ? el('div', { class: 'notice warn', style: 'margin:8px 0' }, msg) : null,
+    el('p', { class: 'muted' }, '보호자에게 받은 비밀번호를 입력해 주세요.'), el('div', { class: 'row', style: 'max-width:320px' }, i, el('button', { class: 'btn primary', onclick: go }, '열기')));
+  i.focus();
+}
+
+function tempChart(temps) {
+  if (temps.length < 2) return null;
+  const W = 760, H = 150, L = 30, B = 20, T = 10;
+  const xs = temps.map((t) => t.at), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const lo = Math.min(36, ...temps.map((t) => t.c)) - 0.2, hi = Math.max(39, ...temps.map((t) => t.c)) + 0.2;
+  const x = (v) => L + ((v - x0) / (x1 - x0 || 1)) * (W - L - 10), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', '체온 추이');
+  const add = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.append(e); };
+  for (const v of [37, 38, 39]) { add('line', { x1: L, x2: W - 10, y1: y(v), y2: y(v), stroke: v === 38 ? '#f0c3bd' : '#f1ebe1', 'stroke-dasharray': v === 38 ? '4 3' : '' }); add('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v); }
+  add('polyline', { points: temps.map((t) => `${x(t.at)},${y(t.c)}`).join(' '), fill: 'none', stroke: '#b3261e', 'stroke-width': 2 });
+  temps.forEach((t) => add('circle', { cx: x(t.at), cy: y(t.c), r: 3, fill: t.c >= 38 ? '#b3261e' : '#8f877c' }));
+  add('text', { x: L, y: H - 4 }, hm(x0)); add('text', { x: W - 10, y: H - 4, 'text-anchor': 'end' }, hm(x1));
+  return svg;
+}
+
+function draw(d, exp) {
+  const b = d.baby, a = b.age || {};
+  const sum = (k) => d.daily.reduce((s, x) => s + (x[k] || 0), 0);
+  const gv = d.growth?.value || {};
+  root.replaceChildren(
+    el('div', { class: 'row between' }, el('div', {}, el('h1', {}, `${b.name} 진료 요약`), el('div', { class: 'muted', style: 'font-size:13px' }, `기간 ${d.period.from} ~ ${d.period.to} (${d.period.days}일) · 작성 ${hm(d.generated_at)}`)), el('img', { src: '/icon.svg', width: 36, height: 36, alt: '' })),
+    exp ? el('div', { class: 'notice info', style: 'margin-top:10px;font-size:13px' }, `보호자가 공유한 리포트예요. 이 링크는 ${hm(exp)}에 만료돼요.`) : null,
+    el('div', { class: 'meta' },
+      el('div', {}, el('b', {}, '나이'), a.label || '-', b.premature ? ' (이른둥이)' : ''),
+      el('div', {}, el('b', {}, '성별 · 생년월일'), `${{ F: '여아', M: '남아' }[b.gender] || '-'} · ${b.birth_date || '-'}`),
+      el('div', {}, el('b', {}, '출생 체중'), b.birth_weight_g ? `${b.birth_weight_g}g` : '-'),
+      el('div', {}, el('b', {}, '알레르기'), (b.allergies || []).join(', ') || '없음')),
+    d.ai_points ? [el('h2', {}, '보호자가 말한 증상·경과 (AI 정리, 진단 아님)'), el('div', { style: 'white-space:pre-wrap;font-size:14px' }, d.ai_points)] : null,
+    el('h2', {}, '체온'),
+    d.temps.length ? [tempChart(d.temps), el('div', { style: 'font-size:13px;margin-top:4px' }, d.temps.map((t) => el('span', { class: t.c >= 38 ? 'hot' : '', style: 'margin-right:10px;white-space:nowrap' }, `${hm(t.at)} ${t.c.toFixed(1)}℃`)))] : el('p', { class: 'muted' }, '기록 없음'),
+    el('h2', {}, '하루별 기록'),
+    el('div', { class: 'tw' }, el('table', {}, el('tr', {}, el('th', { class: 'l' }, '날짜'), el('th', {}, '수유'), el('th', {}, '분유·유축(ml)'), el('th', {}, '모유(분)'), el('th', {}, '이유식(g)'), el('th', {}, '소변'), el('th', {}, '대변'), el('th', {}, '수면'), el('th', {}, '최고 체온')),
+      d.daily.map((x) => el('tr', {}, el('td', { class: 'l' }, x.date.slice(5)), el('td', {}, x.feeds), el('td', {}, x.feed_ml), el('td', {}, x.breast_min), el('td', {}, x.food_g), el('td', {}, x.pee), el('td', {}, x.poo), el('td', {}, `${Math.floor(x.sleep_min / 60)}h ${x.sleep_min % 60}m`), el('td', { class: x.max_temp >= 38 ? 'hot' : '' }, x.max_temp ? x.max_temp.toFixed(1) : '-'))),
+      el('tr', {}, el('th', { class: 'l' }, '합계'), el('th', {}, sum('feeds')), el('th', {}, sum('feed_ml')), el('th', {}, sum('breast_min')), el('th', {}, sum('food_g')), el('th', {}, sum('pee')), el('th', {}, sum('poo')), el('th', {}, ''), el('th', {}, '')))),
+    el('h2', {}, '투약'), d.meds.length ? el('ul', {}, d.meds.map((m) => el('li', {}, m))) : el('p', { class: 'muted' }, '기록 없음'),
+    el('h2', {}, '대변 · 이유식 반응'), d.stools.length || d.food_reactions.length ? el('ul', {}, [...d.stools, ...d.food_reactions].map((m) => el('li', {}, m))) : el('p', { class: 'muted' }, '특이 기록 없음'),
+    (d.photo_urls || []).length ? [el('h2', {}, '사진'), el('div', { class: 'photos' }, d.photo_urls.map((u) => el('a', { href: u, target: '_blank', rel: 'noopener' }, el('img', { src: u, alt: '기록 사진', loading: 'lazy' }))))] : null,
+    d.questions.length ? [el('h2', {}, '보호자 질문'), el('ul', {}, d.questions.map((q) => el('li', {}, q)))] : null,
+    el('h2', {}, '성장 · 접종'),
+    el('p', { style: 'font-size:14px;margin:0 0 6px' }, d.growth ? `최근 측정(${d.growth.date}): ${[gv.weight_kg && `체중 ${gv.weight_kg}kg`, gv.height_cm && `키 ${gv.height_cm}cm`, gv.head_cm && `머리둘레 ${gv.head_cm}cm`].filter(Boolean).join(' · ')}` : '측정 기록 없음'),
+    d.vaccines.length ? el('ul', {}, d.vaccines.map((v) => el('li', {}, `${v.title} — ${v.date}${v.detail?.reaction ? ` (반응: ${v.detail.reaction})` : ''}`))) : el('p', { class: 'muted' }, '최근 완료한 접종 기록 없음'),
+    el('div', { class: 'disc' }, d.disclaimer, ' 이 문서는 보호자가 앱에 남긴 기록을 모은 것이며 의료 기록이 아닙니다. · 베이비픽 · (주)프로토타이'));
+}
+load().catch((e) => root.replaceChildren(el('div', { class: 'notice warn' }, e.message)));
+</script>
+</body>
+</html>

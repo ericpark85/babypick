@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "babypick",
+  "main": "build/worker/shim.mjs",
+  "compatibility_date": "2026-06-01",
+  "build": { "command": "node scripts/build.mjs" },
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*", "/sso/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "babypick-db", "database_id": "5bb3ba87-7fdb-420a-b2d7-cf261562ed6c", "migrations_dir": "migrations" }
+  ],
+  "ai": { "binding": "AI", "remote": true },
+  "vars": {
+    "SITE_URL": "https://babypick.prototie-ent.workers.dev",
+    "ADMIN_EMAILS": "shpark@prototie.net,prototie@prototie.net,biz@prototie.net",
+    "AI_DAILY_CALLS": "600"
+  },
+  "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,9 @@
+/target
+/build
+node_modules
+.wrangler
+.dev.vars
+*.local.txt
+.DS_Store
+build.log
+dev.log

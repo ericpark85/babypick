@@ -1,0 +1,8 @@
+[build]
+target = "wasm32-unknown-unknown"
+
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="wasm_js"']
+
+# Windows GNU host: raw-dylib import libraries are made with LLVM's dlltool (rustup component llvm-tools).
+# scripts/build.mjs sets it through CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS when needed.
