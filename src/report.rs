@@ -107,12 +107,12 @@ pub async fn public(cx: &Cx, t: &str, password: Option<String>) -> R<Response> {
     if !db::rate_ok(&cx.db, &format!("rpt:{}", cx.ip), 60, HOUR).await? {
         return Err(too_many());
     }
-    let r = db::one(&cx.db, "SELECT * FROM reports WHERE token = ?1", a![t]).await?.ok_or_else(|| AppErr::Http(404, "링크가 만료되었거나 없는 리포트예요.".into()))?;
+    let r = db::one(&cx.db, "SELECT * FROM reports WHERE token = ?1", a![t]).await?.ok_or_else(|| AppErr::Http(404, "링크가 만료되었거나 없는 기록지예요.".into()))?;
     if i(&r, "expires_at") < now() {
-        return Err(AppErr::Http(410, "공유 기간(24시간)이 지난 리포트예요.".into()));
+        return Err(AppErr::Http(410, "공유 기간(24시간)이 지난 기록지예요.".into()));
     }
     if let Some(h) = os(&r, "pw_hash") {
-        let Some(p) = password.filter(|p| !p.is_empty()) else { return Err(AppErr::Http(401, "비밀번호가 필요한 리포트예요.".into())) };
+        let Some(p) = password.filter(|p| !p.is_empty()) else { return Err(AppErr::Http(401, "비밀번호가 필요한 기록지예요.".into())) };
         if !crypto::verify_password(&p, &h).await? {
             return Err(AppErr::Http(401, "비밀번호가 맞지 않아요.".into()));
         }

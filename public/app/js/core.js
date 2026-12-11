@@ -273,6 +273,24 @@ export function locate() {
 
 // ---- icons (inline SVG, static) ---------------------------------------------------------------
 const I = {
+  // care drawings (24px, round 1.8 strokes) — shown inside the coloured category squircles
+  bottle: '<path d="M10 3h4M10.5 3v2.4L9 7.6V19a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V7.6l-1.5-2.2V3"/><path d="M9 11.5h2.5M9 15h2.5"/>',
+  breast: '<path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/>',
+  pump: '<path d="M7.5 4h9l-1.2 4H8.7z"/><path d="M9 8v2.5a3 3 0 0 0 6 0V8"/><path d="M12 13.5V16"/><rect x="8.5" y="16" width="7" height="5" rx="1.6"/>',
+  drop: '<path d="M12 3.5s6 6.3 6 10.4a6 6 0 0 1-12 0c0-4.1 6-10.4 6-10.4z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2.5 2.4"/>',
+  poo: '<path d="M7.5 19.5h9a3 3 0 0 0 .8-5.9 2.9 2.9 0 0 0-2.6-4.1h-.4a2.6 2.6 0 0 0-2.6-3.8c.4 1.6-1.1 2.3-2.2 3.8a2.9 2.9 0 0 0-1.6 4.1 3 3 0 0 0-.4 5.9z"/>',
+  diaper: '<path d="M3.5 7h17v2.5a8.5 8.5 0 0 1-17 0z"/><path d="M8.5 7v2.5a3.5 3.5 0 0 0 7 0V7"/>',
+  moon: '<path d="M19 14.6A7.6 7.6 0 0 1 9.4 5a7.6 7.6 0 1 0 9.6 9.6z"/><path d="M16 4.5h3l-3 3h3"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  thermo: '<path d="M10 14.4V5a2 2 0 0 1 4 0v9.4a4 4 0 1 1-4 0z"/><path d="M12 9.5V17"/>',
+  pill: '<g transform="rotate(-40 12 12)"><rect x="3.5" y="8.4" width="17" height="7.2" rx="3.6"/><path d="M12 8.4v7.2"/></g>',
+  bowl: '<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M9 21h6"/><path d="M14 8 18.5 3.5"/>',
+  ruler: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M7 7.5h3M7 11.5h4.5M7 15.5h3"/>',
+  bath: '<path d="M3 12h18v1.5a5.5 5.5 0 0 1-5.5 5.5h-7A5.5 5.5 0 0 1 3 13.5z"/><path d="M6 12V6.5a2.5 2.5 0 0 1 4.6-1.4"/><path d="M7 19l-1 2M17 19l1 2"/>',
+  note: '<path d="M6 3.5h8.5L18.5 7.5v13H6z"/><path d="M9 11.5h6.5M9 15.5h4"/>',
+  heart: '<path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/>',
+  ask: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>',
+  doctor: '<path d="M6 3.5v5a4 4 0 0 0 8 0v-5"/><path d="M10 12.5v2.5a4.5 4.5 0 0 0 9 0v-2"/><circle cx="19" cy="11" r="2"/>',
   today: '<path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/>',
   cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -297,5 +315,11 @@ export function icon(name) {
   return s;
 }
 
-export const CAT_LABEL = { FEEDING: '수유', DIAPER: '기저귀', SLEEP: '수면', BABY_FOOD: '이유식', GROWTH: '성장', TEMP: '체온', MED: '투약', PUMP: '유축', BATH: '목욕', NOTE: '메모' };
-export const CAT_IC = { FEEDING: ['feed', '유'], PUMP: ['feed', '축'], DIAPER: ['diaper', '변'], SLEEP: ['sleep', '잠'], TEMP: ['health', '℃'], MED: ['health', '약'], BABY_FOOD: ['food', '식'], GROWTH: ['food', '키'], BATH: ['etc', '욕'], NOTE: ['etc', '글'] };
+export const CAT_LABEL = { FEEDING: '수유', DIAPER: '기저귀', SLEEP: '잠', BABY_FOOD: '이유식', GROWTH: '키·몸무게', TEMP: '체온', MED: '약', PUMP: '유축', BATH: '목욕', NOTE: '메모' };
+// [colour class, drawing]
+export const CAT_IC = { FEEDING: ['feed', 'bottle'], PUMP: ['feed', 'pump'], DIAPER: ['diaper', 'diaper'], SLEEP: ['sleep', 'moon'], TEMP: ['health', 'thermo'], MED: ['health', 'pill'], BABY_FOOD: ['food', 'bowl'], GROWTH: ['grow', 'ruler'], BATH: ['grow', 'bath'], NOTE: ['grow', 'note'] };
+// a category squircle: catIcon('FEEDING') or catIcon(['feed','bottle'])
+export function catIcon(c, extra = '') {
+  const [cls, ic] = Array.isArray(c) ? c : (CAT_IC[c] || ['grow', 'note']);
+  const el = document.createElement('span'); el.className = `ic ${cls} ${extra}`.trim(); el.append(icon(ic)); return el;
+}

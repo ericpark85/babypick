@@ -82,7 +82,7 @@ export async function calendar(el) {
         const { renderScheduleCard } = await import('./calendar.js');
         sheet('안내문에서 찾은 일정', renderScheduleCard(card, load));
       }) }, '📷 안내문으로 등록'),
-      g ? h('button', { class: 'btn small', onclick: busy(async () => { const r = await api('/api/google/calendar/sync', { body: {} }); toast(`구글 캘린더와 동기화했어요 (보냄 ${r.pushed || 0}, 받음 ${r.pulled || 0}${r.remaining ? `, 남은 ${r.remaining}건은 다시 눌러 주세요` : ''}).`); load(); }) }, '구글 캘린더 동기화')
+      g ? h('button', { class: 'btn small', onclick: busy(async () => { const r = await api('/api/google/calendar/sync', { body: {} }); toast(`구글 캘린더와 맞췄어요 (보냄 ${r.pushed || 0}, 받음 ${r.pulled || 0}${r.remaining ? `, 남은 ${r.remaining}건은 다시 눌러 주세요` : ''}).`); load(); }) }, '구글 캘린더와 맞추기')
         : h('a', { class: 'btn small', href: '#more/google' }, '구글 캘린더 연결')),
     calBox, listBox, supBox);
   await Promise.all([load(), loadSupplies()]);

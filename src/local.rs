@@ -150,7 +150,7 @@ pub async fn places(cx: &Cx, u: &User, q: Value) -> R<Response> {
     }
     ok(json!({
         "places": out, "live_source": live, "kind": kind,
-        "note": if live { "건강보험심사평가원 병원·약국 정보 + 이웃 제보" } else { "공공데이터(심평원) API 키 설정 전에는 운영자가 등록한 기관만 보여요." },
+        "note": if live { "건강보험심사평가원 병원·약국 정보 + 이웃 제보" } else { "지금은 베이비픽이 직접 확인한 병원·약국만 보여요. 곧 전국 정보가 더해져요." },
     }))
 }
 

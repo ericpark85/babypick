@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>진료 요약 리포트 — 베이비픽</title>
+<title>병원 기록지 — 베이비픽</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -66,7 +66,7 @@ async function load(pw) {
   }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && isShare) return askPw(j.error);
-  if (!r.ok) { root.replaceChildren(el('div', { class: 'notice warn' }, j.error || '리포트를 열 수 없어요.')); return; }
+  if (!r.ok) { root.replaceChildren(el('div', { class: 'notice warn' }, j.error || '기록지를 열 수 없어요.')); return; }
   if (!isShare) { const b = document.getElementById('share'); b.hidden = false; b.onclick = () => (location.href = '/app/#reports'); }
   draw(j.data, j.expires_at);
 }
@@ -75,7 +75,7 @@ function askPw(msg) {
   const i = el('input', { type: 'password', inputmode: 'numeric', placeholder: '비밀번호', autocomplete: 'off' });
   const go = () => load(i.value.trim()).catch((e) => alert(e.message));
   i.addEventListener('keydown', (e) => e.key === 'Enter' && go());
-  root.replaceChildren(el('h1', {}, '비밀번호가 필요한 리포트예요'), msg && msg !== '비밀번호가 필요한 리포트예요.' ? el('div', { class: 'notice warn', style: 'margin:8px 0' }, msg) : null,
+  root.replaceChildren(el('h1', {}, '비밀번호가 필요한 기록지예요'), msg && msg !== '비밀번호가 필요한 기록지예요.' ? el('div', { class: 'notice warn', style: 'margin:8px 0' }, msg) : null,
     el('p', { class: 'muted' }, '보호자에게 받은 비밀번호를 입력해 주세요.'), el('div', { class: 'row', style: 'max-width:320px' }, i, el('button', { class: 'btn primary', onclick: go }, '열기')));
   i.focus();
 }
@@ -102,7 +102,7 @@ function draw(d, exp) {
   const gv = d.growth?.value || {};
   root.replaceChildren(
     el('div', { class: 'row between' }, el('div', {}, el('h1', {}, `${b.name} 진료 요약`), el('div', { class: 'muted', style: 'font-size:13px' }, `기간 ${d.period.from} ~ ${d.period.to} (${d.period.days}일) · 작성 ${hm(d.generated_at)}`)), el('img', { src: '/icon.svg', width: 36, height: 36, alt: '' })),
-    exp ? el('div', { class: 'notice info', style: 'margin-top:10px;font-size:13px' }, `보호자가 공유한 리포트예요. 이 링크는 ${hm(exp)}에 만료돼요.`) : null,
+    exp ? el('div', { class: 'notice info', style: 'margin-top:10px;font-size:13px' }, `보호자가 공유한 기록지예요. 이 링크는 ${hm(exp)}에 만료돼요.`) : null,
     el('div', { class: 'meta' },
       el('div', {}, el('b', {}, '나이'), a.label || '-', b.premature ? ' (이른둥이)' : ''),
       el('div', {}, el('b', {}, '성별 · 생년월일'), `${{ F: '여아', M: '남아' }[b.gender] || '-'} · ${b.birth_date || '-'}`),

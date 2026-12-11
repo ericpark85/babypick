@@ -11,7 +11,7 @@ export async function chat(el, route, mainEl) {
   const st = { sid: localStorage.getItem('bp_chat_sid') || null, sending: false, rec: null };
   const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
   const input = h('textarea', { rows: 1, placeholder: '말하듯 적어 보세요 (예: 방금 분유 140 먹었어)', 'aria-label': '메시지' });
-  const sendBtn = h('button', { class: 'icon-btn', style: { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)' }, 'aria-label': '보내기' }, icon('send'));
+  const sendBtn = h('button', { class: 'icon-btn send', 'aria-label': '보내기' }, icon('send'));
   const micBtn = h('button', { class: 'icon-btn', 'aria-label': '음성으로 말하기' }, icon('mic'));
   const camBtn = h('button', { class: 'icon-btn', 'aria-label': '사진 보내기' }, icon('cam'));
   const sessBtn = h('button', { class: 'btn small' }, '대화 목록');
@@ -24,7 +24,7 @@ export async function chat(el, route, mainEl) {
   sessBtn.onclick = sessions;
 
   el.append(
-    h('div', { class: 'chat-top' }, h('div', { class: 'disc grow' }, S.config?.disclaimer || 'AI 답변은 의학적 진단이 아닌 참고 정보예요.'), sessBtn,
+    h('div', { class: 'chat-top' }, h('div', { class: 'disc grow' }, S.config?.disclaimer || '도우미 답변은 참고용이에요. 진단은 꼭 의사 선생님께 받아 주세요.'), sessBtn,
       h('button', { class: 'btn small', onclick: () => { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); } }, '새 대화')),
     list,
     h('div', { class: 'composer' },
@@ -153,7 +153,7 @@ function card(c) {
       h('div', { class: 'acts' }, ...(c.actions || []).map((a) => a.tel ? h('a', { class: 'btn small danger', href: 'tel:' + a.tel }, a.label) : h('a', { class: 'btn small', href: a.link.replace('/app/', '') }, a.label))));
     case 'confirm_log': return bottleCard(c);
     case 'schedule_preview': return scheduleCard(c);
-    case 'report': return h('div', { class: 'ccard' }, h('div', { class: 't' }, `최근 ${c.days}일 진료 리포트`), h('div', { class: 'acts' }, h('a', { class: 'btn small primary', href: `/report/#${c.id}` }, '리포트 열기'), h('a', { class: 'btn small', href: '#reports' }, '공유·전송')));
+    case 'report': return h('div', { class: 'ccard' }, h('div', { class: 't' }, `최근 ${c.days}일 병원 기록지`), h('div', { class: 'acts' }, h('a', { class: 'btn small primary', href: `/report/#${c.id}` }, '기록지 열기'), h('a', { class: 'btn small', href: '#reports' }, '공유·전송')));
     case 'local': return h('div', { class: 'ccard' }, h('a', { class: 'btn small', href: `#local?filter=${c.filter}` }, c.label || '지도에서 보기'));
     case 'observation': return h('div', { class: 'ccard' }, h('div', { class: 't' }, '사진에서 보이는 것'), h('div', { class: 'ink2' }, c.text), h('div', { class: 'muted', style: { fontSize: '12px', marginTop: '4px' } }, '사진만으로는 진단할 수 없어요. 진료 때 이 사진을 보여 주세요.'));
     case 'info': return h('div', { class: 'ccard' }, c.message);
@@ -182,8 +182,8 @@ function fixLog(l, done) {
   sheet('기록 고치기', (close) => h('div', null, h('p', { class: 'ink2' }, l.text),
     ...keys.map(([k, lab]) => { inputs[k] = h('input', { type: 'number', step: 'any', value: v[k] ?? '' }); return field(lab, inputs[k]); }),
     l.category === 'DIAPER' ? h('div', { class: 'row', style: { marginBottom: '10px' } },
-      h('label', { class: 'check' }, (inputs.pee = h('input', { type: 'checkbox', checked: v.pee || null })), '소변'),
-      h('label', { class: 'check' }, (inputs.poo = h('input', { type: 'checkbox', checked: v.poo || null })), '대변')) : null,
+      h('label', { class: 'check' }, (inputs.pee = h('input', { type: 'checkbox', checked: v.pee || null })), '쉬'),
+      h('label', { class: 'check' }, (inputs.poo = h('input', { type: 'checkbox', checked: v.poo || null })), '응가')) : null,
     field('시각', at),
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
       for (const [k, i] of Object.entries(inputs)) v[k] = i.type === 'checkbox' ? i.checked : i.value === '' ? null : Number(i.value);

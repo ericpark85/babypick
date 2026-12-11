@@ -2,7 +2,10 @@
 import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, kstDate, kstMs, confirmSheet } from './core.js';
 import { needBaby } from './main.js';
 
-const KINDS = { weight: ['체중', 'kg', 'weight_kg'], height: ['키', 'cm', 'height_cm'], head: ['머리둘레', 'cm', 'head_cm'] };
+const KINDS = { weight: ['몸무게', 'kg', 'weight_kg'], height: ['키', 'cm', 'height_cm'], head: ['머리둘레', 'cm', 'head_cm'] };
+
+// percentile → words a tired parent reads at a glance
+const peer = (p) => p >= 85 ? '또래보다 큰 편' : p <= 15 ? '또래보다 작은 편' : '또래와 비슷'; 
 
 export async function growth(el) {
   if (needBaby(el)) return;
@@ -11,20 +14,20 @@ export async function growth(el) {
   const chartBox = h('div', { class: 'card', style: { padding: '10px' } });
   const draw = () => {
     clear(chartBox);
-    if (!r.curves) { chartBox.append(h('p', { class: 'muted' }, '아기 성별을 등록하면 성장 곡선과 백분위를 볼 수 있어요. ', h('a', { href: `#more/babies/${S.baby.id}` }, '프로필 수정'))); return; }
+    if (!r.curves) { chartBox.append(h('p', { class: 'muted' }, '아기 성별을 등록하면 또래와 비교한 성장 곡선을 볼 수 있어요. ', h('a', { href: `#more/babies/${S.baby.id}` }, '아기 정보 수정'))); return; }
     chartBox.append(chart(r.curves[st.kind], r.points, st.kind));
   };
   draw();
   el.append(h('a', { class: 'btn small', href: '#today' }, '← 오늘'),
-    h('h3', { style: { margin: '12px 0 8px' } }, `${S.baby.name} 성장 곡선`),
+    h('h3', { style: { margin: '12px 0 8px' } }, `${S.baby.name} 키·몸무게`),
     h('div', { style: { marginBottom: '10px' } }, seg(Object.entries(KINDS).map(([k, v]) => [k, v[0]]), 'weight', (v) => { st.kind = v; draw(); })),
     chartBox,
     r.comment ? h('div', { class: 'notice info', style: { marginTop: '10px' } }, r.comment) : null,
     h('p', { class: 'muted', style: { fontSize: '12px', marginTop: '6px' } }, r.source, S.baby.premature ? ' · 이른둥이는 교정 연령 기준으로 계산해요.' : ''),
     h('div', { class: 'sec-h' }, h('h3', null, '측정 기록')),
     r.points.length ? h('div', { class: 'list' }, ...[...r.points].reverse().map((p) => h('div', { class: 'li' },
-      h('div', { class: 'x' }, h('b', null, p.date), h('small', { class: 'muted' }, Object.entries(KINDS).filter(([k, v]) => p.value[v[2]] != null).map(([k, v]) => `${v[0]} ${p.value[v[2]]}${v[1]}${p.pct?.[k] != null ? ` (${Math.round(p.pct[k])}백분위)` : ''}`).join(' · ')))))) :
-      h('div', { class: 'list' }, h('div', { class: 'empty' }, '오늘 화면의 "성장" 버튼으로 키·몸무게를 기록해 보세요.')));
+      h('div', { class: 'x' }, h('b', null, p.date), h('small', { class: 'muted' }, Object.entries(KINDS).filter(([k, v]) => p.value[v[2]] != null).map(([k, v]) => `${v[0]} ${p.value[v[2]]}${v[1]}${p.pct?.[k] != null ? ` (${peer(p.pct[k])})` : ''}`).join(' · ')))))) :
+      h('div', { class: 'list' }, h('div', { class: 'empty' }, '오늘 화면의 "키·몸무게" 버튼으로 키·몸무게를 기록해 보세요.')));
 }
 
 function chart(curves, points, kind) {
@@ -42,9 +45,9 @@ function chart(curves, points, kind) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `${label} 성장 곡선`);
   const el = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.append(e); return e; };
   const step = maxM <= 12 ? 2 : 3;
-  for (let m = 0; m <= maxM; m += step) { el('line', { x1: x(m), x2: x(m), y1: T, y2: H - B, stroke: '#f1ebe1' }); el('text', { x: x(m), y: H - 8, 'text-anchor': 'middle' }, `${m}`); }
+  for (let m = 0; m <= maxM; m += step) { el('line', { x1: x(m), x2: x(m), y1: T, y2: H - B, stroke: '#f6eee3' }); el('text', { x: x(m), y: H - 8, 'text-anchor': 'middle' }, `${m}`); }
   const ticks = 5;
-  for (let i = 0; i <= ticks; i++) { const v = lo + ((hi - lo) * i) / ticks; el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#f1ebe1' }); el('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v.toFixed(kind === 'weight' ? 1 : 0)); }
+  for (let i = 0; i <= ticks; i++) { const v = lo + ((hi - lo) * i) / ticks; el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#f6eee3' }); el('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v.toFixed(kind === 'weight' ? 1 : 0)); }
   el('text', { x: W - R, y: H - 8, 'text-anchor': 'end' }, '개월');
   const tone = { '3': '#d9cfbf', '10': '#d9cfbf', '25': '#c4b8a5', '50': '#8f877c', '75': '#c4b8a5', '90': '#d9cfbf', '97': '#d9cfbf' };
   for (const [p, line] of Object.entries(curves)) {
@@ -54,8 +57,8 @@ function chart(curves, points, kind) {
     if (last) el('text', { x: x(last[0]) + 3, y: y(last[1]) + 3 }, p);
   }
   if (pts.length) {
-    el('polyline', { points: pts.map(([m, v]) => `${x(m)},${y(v)}`).join(' '), fill: 'none', stroke: '#b4532a', 'stroke-width': 2 });
-    pts.forEach(([m, v]) => el('circle', { cx: x(m), cy: y(v), r: 3.5, fill: '#b4532a' }));
+    el('polyline', { points: pts.map(([m, v]) => `${x(m)},${y(v)}`).join(' '), fill: 'none', stroke: '#c2411f', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    pts.forEach(([m, v]) => el('circle', { cx: x(m), cy: y(v), r: 4.5, fill: '#fff', stroke: '#c2411f', 'stroke-width': 2.5 }));
   }
   el('text', { x: L, y: T + 10 }, `${label} (${unit})`);
   return svg;
@@ -96,17 +99,17 @@ function reactSheet(f, reload) {
 
 export async function reports(el) {
   if (needBaby(el)) return;
-  if (S.me.family_role === 'HELPER') { el.append(h('div', { class: 'notice warn' }, '도우미 권한으로는 진료 리포트를 볼 수 없어요.')); return; }
+  if (S.me.family_role === 'HELPER') { el.append(h('div', { class: 'notice warn' }, '도우미 권한으로는 병원 기록지를 볼 수 없어요.')); return; }
   const load = async () => {
     const r = await api('/api/reports');
     clear(el).append(h('a', { class: 'btn small', href: '#today' }, '← 오늘'),
-      h('h3', { style: { margin: '12px 0 4px' } }, '진료 리포트'),
-      h('p', { class: 'muted' }, '최근 기록(수유·체온·투약·대변 사진·질문)을 의사 선생님께 보여 줄 한 장으로 정리해요.'),
+      h('h3', { style: { margin: '12px 0 4px' } }, '병원 기록지'),
+      h('p', { class: 'muted' }, '최근 기록(수유·체온·약·응가 사진·궁금한 점)을 의사 선생님께 보여 줄 한 장으로 정리해요.'),
       h('div', { class: 'row', style: { marginBottom: '12px' } }, ...[3, 7, 14].map((d) => h('button', { class: 'btn' + (d === 7 ? ' primary' : ''), onclick: busy(async () => { const x = await api('/api/reports', { body: { baby_id: S.baby.id, days: d } }); location.href = '/report/#' + x.id; }) }, `최근 ${d}일`))),
       r.reports.length ? h('div', { class: 'list' }, ...r.reports.map((x) => h('div', { class: 'li' },
         h('div', { class: 'x' }, h('b', null, `${x.baby_name} · 최근 ${x.days}일`), h('small', { class: 'muted' }, `${md(x.created_at)} ${hm(x.created_at)}${x.expires_at && x.expires_at > Date.now() ? ' · 공유 중' : ''}${x.sent_to ? ' · 메일 전송됨' : ''}`)),
         h('a', { class: 'btn small', href: '/report/#' + x.id }, '열기'),
-        h('button', { class: 'btn small', onclick: () => shareSheet(x.id) }, '공유')))) : h('div', { class: 'list' }, h('div', { class: 'empty' }, '아직 만든 리포트가 없어요.')));
+        h('button', { class: 'btn small', onclick: () => shareSheet(x.id) }, '공유')))) : h('div', { class: 'list' }, h('div', { class: 'empty' }, '아직 만든 기록지가 없어요.')));
   };
   await load();
 }
@@ -115,7 +118,7 @@ export function shareSheet(id) {
   const pw = h('input', { type: 'text', inputmode: 'numeric', placeholder: '선택 (숫자 4자리 이상)', maxlength: 12 });
   const to = h('input', { type: 'email', placeholder: '병원 이메일 (선택)' });
   const out = h('div');
-  sheet('리포트 공유', (close) => h('div', null,
+  sheet('기록지 공유', (close) => h('div', null,
     h('p', { class: 'muted' }, '링크는 24시간 뒤 자동으로 만료돼요. 비밀번호를 걸면 링크를 받은 사람도 비밀번호를 알아야 열 수 있어요.'),
     field('비밀번호', pw), out,
     h('div', { class: 'actions' },
@@ -124,7 +127,7 @@ export function shareSheet(id) {
         const r = await api(`/api/reports/${id}/share`, { body: { password: pw.value.trim() || null } });
         clear(out).append(h('div', { class: 'notice sage', style: { marginBottom: '8px', wordBreak: 'break-all' } }, r.url, h('br'), h('small', null, `${md(r.expires_at)} ${hm(r.expires_at)}까지${r.password ? ' · 비밀번호 필요' : ''}`)),
           h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: async () => { try { await navigator.clipboard.writeText(r.url); toast('링크를 복사했어요.'); } catch { toast('길게 눌러 복사해 주세요.'); } } }, '링크 복사'),
-            navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: '아기 진료 리포트', url: r.url }).catch(() => {}) }, '공유하기') : null));
+            navigator.share ? h('button', { class: 'btn small', onclick: () => navigator.share({ title: '아기 병원 기록지', url: r.url }).catch(() => {}) }, '공유하기') : null));
       }) }, '링크 만들기')),
     S.me?.user?.google_scopes?.includes('gmail.send') ? h('div', { style: { marginTop: '16px' } }, h('hr'), field('Gmail로 보내기', to), h('button', { class: 'btn block', onclick: busy(async () => { await api(`/api/reports/${id}/send`, { body: { to: to.value.trim() } }); toast('메일을 보냈어요.'); }) }, '내 Gmail로 보내기')) : null));
 }

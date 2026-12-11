@@ -8,7 +8,7 @@ use regex_lite::Regex;
 use serde_json::{json, Value};
 use worker::Response;
 
-pub const DISCLAIMER: &str = "BabyPick AI의 답변은 의학적 진단이나 처방이 아닌 건강 정보·참고 가이드예요. 아기 상태가 걱정되면 소아청소년과 전문의와 상담하세요.";
+pub const DISCLAIMER: &str = "베이비픽 도우미의 답변은 진단이나 처방이 아닌 참고용 건강 정보예요. 아기 상태가 걱정되면 소아청소년과 전문의와 상담하세요.";
 
 #[derive(Debug, Clone)]
 pub struct Parsed {
@@ -467,7 +467,7 @@ pub async fn post(cx: &Cx, u: &User, body: Value) -> R<Response> {
             let sm = care::summary_value(cx, bb.as_ref().unwrap(), today_kst()).await?;
             let td = &sm["today"];
             reply = format!(
-                "{} 기록했어요. 오늘 수유 {}회 {}ml · 소변 {} · 대변 {} · 수면 {}시간 {}분이에요.",
+                "{} 기록했어요. 오늘 수유 {}번 {}ml · 쉬 {} · 응가 {} · 잠 {}시간 {}분이에요.",
                 logs_saved.iter().map(|l| s(l, "text")).collect::<Vec<_>>().join(", "),
                 i(td, "feeds"), i(td, "feed_ml"), i(td, "pee"), i(td, "poo"), i(td, "sleep_min") / 60, i(td, "sleep_min") % 60
             );
@@ -526,9 +526,9 @@ pub async fn post(cx: &Cx, u: &User, body: Value) -> R<Response> {
                         Ok(x) => x,
                         Err(e) if ai_down(&e) => (
                             if flag.is_some() {
-                                "AI 상담은 지금 잠시 쉬고 있어요. 위 안내에 따라 먼저 의료진에게 연락해 주세요.".to_string()
+                                "도우미가 지금 잠시 쉬고 있어요. 위 안내에 따라 먼저 의료진에게 연락해 주세요.".to_string()
                             } else {
-                                "AI 상담이 지금 잠시 쉬고 있어요. 기록·일정 기능은 그대로 쓸 수 있고, 걱정되는 증상이 있으면 소아과에 문의해 주세요.".to_string()
+                                "도우미가 지금 잠시 쉬고 있어요. 기록·일정 기능은 그대로 쓸 수 있고, 걱정되는 증상이 있으면 소아과에 문의해 주세요.".to_string()
                             },
                             vec![],
                         ),

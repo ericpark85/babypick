@@ -49,7 +49,7 @@ async function feed(el) {
     h('div', { class: 'row', style: { marginBottom: '8px' } }, h('div', { class: 'grow' }, q), h('a', { class: 'btn small', href: '#market/chats' }, '채팅'), h('a', { class: 'btn small', href: '#market/mine' }, '내 거래')),
     h('div', { class: 'row', style: { marginBottom: '4px' } }, cats, h('span', { class: 'muted', style: { fontSize: '12px' } }, S.me.user.nb_name ? `${S.me.user.nb_name.split(' ').pop()} · 반경 ${S.me.user.radius_km || 4}km` : '')),
     chips, bannerBox, listBox,
-    h('a', { class: 'btn primary fab', href: '#market/new' }, icon('plus'), '판매하기'));
+    h('a', { class: 'btn primary fab', href: '#market/new' }, icon('plus'), '물건 올리기'));
   await load();
 }
 
@@ -71,7 +71,7 @@ async function itemDetail(el, id) {
   drawLike();
   likeBtn.onclick = busy(async () => { const x = await api(`/api/market/items/${id}/like`, { body: {} }); st.liked = x.liked; st.likes += x.liked ? 1 : -1; drawLike(); });
   const months = it.target_month_min != null ? `${it.target_month_min}~${it.target_month_max ?? ''}개월` : null;
-  el.append(h('a', { class: 'btn small', href: '#market' }, '← 마켓'),
+  el.append(h('a', { class: 'btn small', href: '#market' }, '← 나눔장터'),
     h('div', { style: { margin: '10px 0' } }, it.images?.length ? h('div', { class: 'gallery' }, ...it.images.map((u) => h('img', { src: u, alt: it.title }))) : h('div', { class: 'card center muted' }, '사진 없음')),
     h('a', { class: 'card row', href: '#', onclick: (e) => { e.preventDefault(); profileSheet(seller); }, style: { color: 'inherit', textDecoration: 'none' } },
       h('div', { class: 'grow' }, h('b', null, seller.name), h('div', { class: 'muted', style: { fontSize: '12px' } }, [seller.nb_name, `거래 ${seller.sold}회`].filter(Boolean).join(' · ')), h('div', { class: 'row wrap', style: { gap: '4px', marginTop: '4px' } }, ...(seller.badges || []).map((b) => h('span', { class: 'chip sky' }, b)))),
@@ -136,7 +136,7 @@ async function editItem(el, id, sellHint) {
     brand.value = d.brand || ''; model.value = d.model || '';
     if (d.condition) cond.value = ['새상품', '거의 새것', '사용감 적음', '사용감 있음'].includes(d.condition) ? d.condition : '';
     st.meta = d; st.aiEdited = false;
-    clear(banned).append(r.banned ? h('div', { class: 'notice red' }, r.banned) : h('div', { class: 'notice sage' }, `AI 초안이에요. 내용과 가격을 확인해 주세요${d.new_price ? ` (새 제품 참고가 약 ${won(d.new_price)})` : ''}.`));
+    clear(banned).append(r.banned ? h('div', { class: 'notice red' }, r.banned) : h('div', { class: 'notice sage' }, `자동으로 써 둔 초안이에요. 내용과 가격을 확인해 주세요${d.new_price ? ` (새 제품 참고가 약 ${won(d.new_price)})` : ''}.`));
   }) }, '✨ 사진으로 자동 작성');
   el.append(h('a', { class: 'btn small', href: id ? '#market/item/' + id : '#market' }, '← 취소'),
     h('h3', { style: { margin: '12px 0' } }, id ? '물건 수정' : '물건 팔기'),
@@ -165,7 +165,7 @@ async function mine(el) {
   const r = await api('/api/market/mine');
   const kw = h('input', { type: 'text', placeholder: '예: 범보의자', maxlength: 20 });
   const drawAlerts = (alerts) => h('div', { class: 'row wrap', style: { gap: '6px' } }, ...alerts.map((k) => h('span', { class: 'chip' }, k, h('button', { class: 'linkbtn', style: { marginLeft: '4px' }, 'aria-label': '알림 삭제', onclick: busy(async () => { await api('/api/market/alerts', { method: 'DELETE', body: { keyword: k } }); location.reload(); }) }, '×'))));
-  el.append(h('a', { class: 'btn small', href: '#market' }, '← 마켓'),
+  el.append(h('a', { class: 'btn small', href: '#market' }, '← 나눔장터'),
     h('div', { class: 'sec-h' }, h('h3', null, '키워드 알림')),
     h('div', { class: 'card' }, drawAlerts(r.alerts), h('div', { class: 'row', style: { marginTop: '8px' } }, h('div', { class: 'grow' }, kw), h('button', { class: 'btn', onclick: busy(async () => { if (!kw.value.trim()) return; await api('/api/market/alerts', { body: { keyword: kw.value.trim() } }); toast('알림을 걸었어요.'); location.reload(); }) }, '추가'))),
     h('div', { class: 'sec-h' }, h('h3', null, `판매 내역 ${r.selling.length}`)),
@@ -177,7 +177,7 @@ async function mine(el) {
 async function chatList(el) {
   const r = await api('/api/market/chats');
   const me = S.me.user.id;
-  el.append(h('a', { class: 'btn small', href: '#market' }, '← 마켓'), h('h3', { style: { margin: '12px 0' } }, '거래 채팅'),
+  el.append(h('a', { class: 'btn small', href: '#market' }, '← 나눔장터'), h('h3', { style: { margin: '12px 0' } }, '거래 채팅'),
     r.chats.length ? h('div', { class: 'list' }, ...r.chats.map((c) => h('a', { class: 'li', href: '#market/chat/' + c.id },
       c.item_image ? h('img', { src: c.item_image, alt: '', style: { width: '46px', height: '46px', objectFit: 'cover', borderRadius: '10px' } }) : h('div', { style: { width: '46px', height: '46px', borderRadius: '10px', background: 'var(--line-2)' } }),
       h('div', { class: 'x' }, h('b', { class: 'ell' }, c.other_name, h('small', { class: 'muted', style: { display: 'inline', marginLeft: '6px' } }, c.seller_id === me ? '구매 문의' : '판매자')), h('small', { class: 'muted ell' }, c.last_message || c.item_title)),

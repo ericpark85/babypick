@@ -36,7 +36,7 @@ pub fn clean_value(cat: &str, v: &Value) -> R<Value> {
         "DIAPER" => {
             let (pee, poo) = (b(v, "pee"), b(v, "poo"));
             if !pee && !poo {
-                return Err(bad("소변/대변 중 하나를 선택해 주세요."));
+                return Err(bad("쉬 또는 응가 중 하나를 골라 주세요."));
             }
             json!({ "pee": pee, "poo": poo, "color": os(v, "color").map(|c| clip(&c, 12)), "texture": os(v, "texture").map(|c| clip(&c, 12)) })
         }
@@ -73,16 +73,16 @@ pub fn describe(cat: &str, v: &Value, at: i64, end: Option<i64>) -> String {
             "breast_bottle" => format!("유축 모유 {}ml ({t})", i(v, "ml")),
             _ => format!("분유 {}ml ({t})", i(v, "ml")),
         },
-        "DIAPER" => format!("기저귀 {} ({t})", match (b(v, "pee"), b(v, "poo")) { (true, true) => "대·소변", (false, true) => "대변", _ => "소변" }),
+        "DIAPER" => format!("기저귀 {} ({t})", match (b(v, "pee"), b(v, "poo")) { (true, true) => "쉬+응가", (false, true) => "응가", _ => "쉬" }),
         "TEMP" => format!("체온 {:.1}℃ ({t})", f(v, "c")),
-        "MED" => format!("투약 {} {}{} ({t})", s(v, "name"), of(v, "dose").map(|d| d.to_string()).unwrap_or_default(), s(v, "unit")),
+        "MED" => format!("약 {} {}{} ({t})", s(v, "name"), of(v, "dose").map(|d| d.to_string()).unwrap_or_default(), s(v, "unit")),
         "SLEEP" => match end {
             Some(e) => {
                 let m = (e - at) / MIN;
                 let d = if m >= 60 { format!("{}시간{}", m / 60, if m % 60 > 0 { format!(" {}분", m % 60) } else { String::new() }) } else { format!("{m}분") };
-                format!("수면 {d} ({t}~{})", hm_kst(e))
+                format!("잠 {d} ({t}~{})", hm_kst(e))
             }
-            None => format!("수면 시작 ({t})"),
+            None => format!("잠들었어요 ({t})"),
         },
         "GROWTH" => {
             let mut p = vec![];
@@ -185,7 +185,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     // Ending an open sleep: { category: SLEEP, action: "end" }
     if cat == "SLEEP" && s(&body, "action") == "end" {
         let open = db::one(&cx.db, "SELECT * FROM care_logs WHERE baby_id = ?1 AND category = 'SLEEP' AND end_at IS NULL AND deleted_at IS NULL ORDER BY logged_at DESC", a![baby_id.clone()]).await?;
-        let Some(open) = open else { return Err(bad("진행 중인 수면 기록이 없어요.")) };
+        let Some(open) = open else { return Err(bad("지금 자는 중인 기록이 없어요.")) };
         let e = end.unwrap_or_else(now).max(i(&open, "logged_at") + MIN);
         db::run(&cx.db, "UPDATE care_logs SET end_at = ?1, updated_at = ?2 WHERE id = ?3", a![e, now(), s(&open, "id")]).await?;
         let row = db::one(&cx.db, "SELECT * FROM care_logs WHERE id = ?1", a![s(&open, "id")]).await?.ok_or_else(not_found)?;
@@ -525,7 +525,7 @@ async fn growth_alert(cx: &Cx, u: &User, bb: &Value, v: &Value, at: i64) -> R<Ve
         if let Some(p) = prev.iter().find(|p| of(&pj(p, "value_json"), key).is_some()) {
             if let Some(pp) = of(&pcts(bb, &pj(p, "value_json"), i(p, "logged_at")), k) {
                 if c < pp && kids::lines_crossed(pp, c) >= 2 {
-                    let msg = format!("{label} 백분위가 {pp:.0}% → {c:.0}%로 주요 기준선을 2개 이상 내려갔어요. 영유아 검진이나 소아과에서 성장 상담을 받아 보세요.");
+                    let msg = format!("{label} 순서가 또래 비교에서 {pp:.0}번째 → {c:.0}번째로 크게 내려갔어요. 영유아 검진이나 소아과에서 성장 상담을 받아 보세요.");
                     notify::family(cx, u.family()?, "", "growth", &format!("{} 성장 체크 권고", s(bb, "name")), &msg, "/app/#growth", Some(format!("growth:{}:{}:{}", s(bb, "id"), k, kst_day(at)))).await?;
                     out.push(msg);
                 }
@@ -550,9 +550,9 @@ pub async fn growth(cx: &Cx, u: &User, q: Value) -> R<Response> {
         let pw = of(&p["pct"], "weight");
         let ph = of(&p["pct"], "height");
         match (pw, ph) {
-            (Some(w), Some(h)) => format!("최근 측정 기준 체중 {w:.0}백분위, 키 {h:.0}백분위예요. 백분위는 같은 월령 아기 100명 중 작은 쪽부터의 순서로, 꾸준히 자기 곡선을 따라가는지가 더 중요해요."),
-            (Some(w), None) => format!("최근 체중은 같은 월령 기준 {w:.0}백분위예요."),
-            _ => "성별과 생년월일이 있어야 백분위를 계산할 수 있어요.".into(),
+            (Some(w), Some(h)) => format!("같은 개월 수 아기 100명을 작은 순서로 세우면 몸무게는 {w:.0}번째, 키는 {h:.0}번째쯤이에요. 숫자보다 자기 곡선을 꾸준히 따라가는지가 더 중요해요."),
+            (Some(w), None) => format!("같은 개월 수 아기 100명 중 몸무게가 작은 순서로 {w:.0}번째쯤이에요."),
+            _ => "성별과 생일을 넣으면 또래와 비교해 드려요.".into(),
         }
     });
     ok(json!({

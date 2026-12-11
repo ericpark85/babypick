@@ -46,12 +46,12 @@ pub async fn quality(cx: &Cx, kind: &str, shown: bool, corrected: bool) -> R<()>
 /// Run a model with metering and the shared daily cap.
 pub async fn run(cx: &Cx, kind: &str, model: &str, input: Value) -> R<Value> {
     if !enabled(cx) {
-        return Err(AppErr::Http(503, "AI 기능이 꺼져 있어요 (AI_OFF).".into()));
+        return Err(AppErr::Http(503, "도우미가 지금 쉬고 있어요.".into()));
     }
     let cap: i64 = cx.var("AI_DAILY_CALLS").and_then(|x| x.parse().ok()).unwrap_or(600);
     let used = db::count(&cx.db, "SELECT COALESCE(SUM(calls),0) AS n FROM ai_usage WHERE day = ?1", a![fmt_date(today_kst())]).await?;
     if used >= cap {
-        return Err(AppErr::Http(429, "오늘 AI 사용량이 많아 잠시 쉬고 있어요. 기록·일정 기능은 그대로 쓸 수 있어요.".into()));
+        return Err(AppErr::Http(429, "오늘은 도우미를 찾는 분이 많아 잠시 쉬고 있어요. 기록·일정 기능은 그대로 쓸 수 있어요.".into()));
     }
     let t0 = now();
     let ai = cx.env.ai("AI")?;
@@ -66,7 +66,7 @@ pub async fn run(cx: &Cx, kind: &str, model: &str, input: Value) -> R<Value> {
         Err(e) => {
             usage(cx, kind, model, false, ms, 0, 0).await?;
             worker::console_error!("AI {model} failed: {e}");
-            Err(AppErr::Http(502, "AI 응답을 받지 못했어요. 잠시 후 다시 시도해 주세요.".into()))
+            Err(AppErr::Http(502, "도우미가 답을 못 했어요. 잠시 후 다시 시도해 주세요.".into()))
         }
     }
 }
@@ -143,7 +143,7 @@ pub async fn chat_json(cx: &Cx, kind: &str, system: &str, user: &str, max_tokens
     }
     // One retry without JSON mode (some model versions reject response_format).
     let t = chat(cx, kind, &format!("{system}\n반드시 JSON만 출력하세요."), vec![json!({ "role": "user", "content": user })], max_tokens, false).await?;
-    extract_json(&t).ok_or_else(|| AppErr::Http(502, "AI 응답을 해석하지 못했어요. 다시 시도해 주세요.".into()))
+    extract_json(&t).ok_or_else(|| AppErr::Http(502, "도우미 답을 읽지 못했어요. 다시 시도해 주세요.".into()))
 }
 
 pub async fn vision(cx: &Cx, kind: &str, system: &str, prompt: &str, image: &[u8], mime: &str, max_tokens: i64) -> R<String> {

@@ -16,10 +16,10 @@ export async function more(el, route) {
     h('div', { class: 'card row', style: { marginBottom: '14px' } }, h('div', { class: 'grow' }, h('b', null, u.name), h('div', { class: 'muted', style: { fontSize: '13px' } }, u.email || ({ kakao: '카카오 로그인', google: 'Google 로그인', apple: 'Apple 로그인' }[u.provider] || ''))),
       h('span', { class: 'chip' }, ROLE[S.me.family_role] || '')),
     h('div', { class: 'list' },
-      li('#more/babies', '아기 프로필', S.me.babies.map((b) => b.name).join(', ') || '등록된 아기 없음'),
+      li('#more/babies', '아기 정보', S.me.babies.map((b) => b.name).join(', ') || '등록된 아기 없음'),
       li('#more/family', '가족 공유', '배우자·조부모·도우미 초대와 권한'),
       li('#notifications', '알림', S.me.unread ? `읽지 않은 알림 ${S.me.unread}개` : '접종·검진·소모품·거래 알림'),
-      li('#reports', '진료 리포트', '의사에게 보여줄 요약과 공유 링크'),
+      li('#reports', '병원 기록지', '의사에게 보여줄 요약과 공유 링크'),
       li('#more/google', '구글 캘린더·Gmail 연결', u.google_linked ? `${u.google_email || '연결됨'}` : '연결 안 됨'),
       li('#more/account', '계정·동네 설정', u.nb_name ? `${u.nb_name} · 반경 ${u.radius_km}km` : '동네 인증 필요')),
     h('div', { class: 'sec-h' }, h('h3', null, '제휴 코드')),
@@ -41,22 +41,22 @@ function partnerBox() {
 
 async function babies(el, id) {
   if (id === 'new') {
-    el.append(h('a', { class: 'btn small', href: '#more/babies' }, '← 아기 프로필'), h('h3', { style: { margin: '12px 0' } }, '아기 추가'),
-      babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); toast(`${body.name} 프로필을 만들었어요. 접종 일정도 준비했어요.`); location.hash = '#today'; }));
+    el.append(h('a', { class: 'btn small', href: '#more/babies' }, '← 아기 정보'), h('h3', { style: { margin: '12px 0' } }, '아기 추가'),
+      babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); toast(`${body.name} 정보를 등록했어요. 접종 일정도 준비했어요.`); location.hash = '#today'; }));
     return;
   }
   if (id) {
     const b = S.me.babies.find((x) => x.id === id);
     if (!b) { location.hash = '#more/babies'; return; }
-    el.append(h('a', { class: 'btn small', href: '#more/babies' }, '← 아기 프로필'), h('h3', { style: { margin: '12px 0' } }, `${b.name} 정보 수정`),
+    el.append(h('a', { class: 'btn small', href: '#more/babies' }, '← 아기 정보'), h('h3', { style: { margin: '12px 0' } }, `${b.name} 정보 수정`),
       babyForm(b, async (body) => { await api('/api/babies/' + id, { method: 'PATCH', body }); await loadMe(); toast('저장했어요.'); location.hash = '#more/babies'; }),
       S.me.family_role === 'ADMIN' ? h('button', { class: 'btn block ghost', style: { marginTop: '14px', color: 'var(--red)' }, onclick: busy(async () => {
-        if (!(await confirmSheet('프로필 보관', `${b.name} 프로필을 보관할까요? 목록에서 사라지고 기록은 남아요.`, '보관', true))) return;
+        if (!(await confirmSheet('아기 정보 보관', `${b.name} 프로필을 보관할까요? 목록에서 사라지고 기록은 남아요.`, '보관', true))) return;
         await api('/api/babies/' + id, { method: 'PATCH', body: { archive: true } }); await loadMe(); toast('보관했어요.'); location.hash = '#more/babies';
-      }) }, '이 프로필 보관하기') : null);
+      }) }, '이 아기 정보 보관하기') : null);
     return;
   }
-  el.append(h('a', { class: 'btn small', href: '#more' }, '← 설정'), h('h3', { style: { margin: '12px 0' } }, '아기 프로필'),
+  el.append(h('a', { class: 'btn small', href: '#more' }, '← 설정'), h('h3', { style: { margin: '12px 0' } }, '아기 정보'),
     h('div', { class: 'list' }, ...S.me.babies.map((b) => h('a', { class: 'li', href: '#more/babies/' + b.id },
       h('div', { class: 'x' }, h('b', null, b.name, b.id === S.baby?.id ? h('span', { class: 'chip brand', style: { marginLeft: '6px' } }, '보는 중') : null), h('small', { class: 'muted' }, [b.birth_date ? `${b.birth_date} 출생` : `예정일 ${b.due_date}`, b.age?.label, b.allergies?.length ? '알레르기: ' + b.allergies.join(', ') : null].filter(Boolean).join(' · '))),
       h('span', { class: 'chev' }, '›')))),
@@ -78,7 +78,7 @@ async function family(el) {
           h('div', { class: 'x' }, h('b', { style: { letterSpacing: '.1em' } }, iv.code), h('small', { class: 'muted' }, `${ROLE[iv.role]}${iv.label ? ' · ' + iv.label : ''} · ${md(iv.expires_at)}까지`)),
           h('button', { class: 'btn small ghost', onclick: busy(async () => { await api('/api/family/invites/' + iv.code, { method: 'DELETE' }); load(); }) }, '취소')))) : null]
         : h('p', { class: 'muted', style: { marginTop: '12px' } }, '초대와 권한 관리는 가족 관리자만 할 수 있어요.'),
-      h('div', { class: 'notice info', style: { marginTop: '14px', fontSize: '13px' } }, h('b', null, '권한 안내'), h('br'), '관리자: 모든 기능 + 초대·권한 관리 · 부모: 모든 기록·리포트·일정 · 도우미: 기록 남기기와 최근 3일 기록 보기만 가능 (성장·리포트·AI 상담 기록 비공개)'));
+      h('div', { class: 'notice info', style: { marginTop: '14px', fontSize: '13px' } }, h('b', null, '권한 안내'), h('br'), '관리자: 모든 기능 + 초대·권한 관리 · 부모: 모든 기록·기록지·일정 · 도우미: 기록 남기기와 최근 3일 기록 보기만 가능 (성장·기록지·물어보기 대화 비공개)'));
   };
   await load();
 }
@@ -121,7 +121,7 @@ async function google(el) {
     !S.config?.providers?.google ? h('div', { class: 'notice warn', style: { margin: '10px 0' } }, '구글 연동은 운영 설정이 끝나면 쓸 수 있어요.') : null,
     h('div', { class: 'card stack' },
       h('div', null, h('b', null, '구글 캘린더'), h('p', { class: 'muted', style: { margin: '4px 0 8px', fontSize: '13px' } }, '"베이비픽" 전용 캘린더를 만들어 접종·검진·예약을 함께 넣고, 구글에서 고친 내용도 가져와요. 부부 일정이 겹치는지 확인할 때 바쁜 시간만 조회하고 내용은 보지 않아요.'),
-        has('calendar') ? h('div', { class: 'row' }, h('span', { class: 'chip sage' }, '연결됨'), h('button', { class: 'btn small', onclick: busy(async () => { const r = await api('/api/google/calendar/sync', { body: {} }); toast(`동기화했어요 (보냄 ${r.pushed || 0}, 받음 ${r.pulled || 0}).`); }) }, '지금 동기화'), h('button', { class: 'btn small', onclick: suggestSheet }, '둘 다 비는 시간'))
+        has('calendar') ? h('div', { class: 'row' }, h('span', { class: 'chip sage' }, '연결됨'), h('button', { class: 'btn small', onclick: busy(async () => { const r = await api('/api/google/calendar/sync', { body: {} }); toast(`맞췄어요 (보냄 ${r.pushed || 0}, 받음 ${r.pulled || 0}).`); }) }, '지금 동기화'), h('button', { class: 'btn small', onclick: suggestSheet }, '둘 다 비는 시간'))
           : h('button', { class: 'btn primary', onclick: link(['calendar']) }, '캘린더 연결')),
       h('hr'),
       h('div', null, h('b', null, 'Gmail 예약 메일 읽기'), h('p', { class: 'muted', style: { margin: '4px 0 8px', fontSize: '13px' } }, '병원·조리원 예약 확인 메일에서 날짜를 찾아 일정 후보로 보여 드려요. 구글의 보안 검토가 끝나기 전에는 일부 계정에서 연결이 제한될 수 있어요. 그럴 땐 아래 전달 주소를 써 주세요.'),
@@ -129,7 +129,7 @@ async function google(el) {
           : h('button', { class: 'btn', onclick: link(['calendar', 'gmail_read']) }, 'Gmail 연결')),
       fwd ? h('div', { class: 'notice info', style: { fontSize: '13px' } }, '메일 전달로 등록: 예약 메일을 아래 주소로 전달하면 일정 후보가 만들어져요.', h('br'), h('b', { style: { wordBreak: 'break-all' } }, fwd)) : null,
       h('hr'),
-      h('div', null, h('b', null, 'Gmail로 리포트 보내기'), h('p', { class: 'muted', style: { margin: '4px 0 8px', fontSize: '13px' } }, '진료 리포트를 내 Gmail 계정에서 병원으로 보내요. 보내기 전 개인정보는 가려져요.'),
+      h('div', null, h('b', null, 'Gmail로 기록지 보내기'), h('p', { class: 'muted', style: { margin: '4px 0 8px', fontSize: '13px' } }, '병원 기록지를 내 Gmail 계정에서 병원으로 보내요. 보내기 전 개인정보는 가려져요.'),
         has('gmail.send') ? h('span', { class: 'chip sage' }, '연결됨') : h('button', { class: 'btn', onclick: link(['calendar', 'gmail_send']) }, '보내기 권한 연결'))),
     u.google_linked ? h('button', { class: 'btn block ghost', style: { marginTop: '14px', color: 'var(--red)' }, onclick: busy(async () => {
       if (!(await confirmSheet('구글 연결 해제', '구글 연결을 끊을까요? 이미 만든 캘린더 일정은 구글에 남아요.', '해제', true))) return;
@@ -164,7 +164,7 @@ async function account(el) {
     h('div', { class: 'sec-h' }, h('h3', null, '보안')),
     h('div', { class: 'card' }, h('button', { class: 'btn', onclick: busy(async () => { await api('/api/auth/logout-all', { body: {} }); setTokens(null); toast('모든 기기에서 로그아웃했어요.'); setTimeout(() => location.reload(), 800); }) }, '모든 기기에서 로그아웃')),
     h('div', { class: 'sec-h' }, h('h3', { style: { color: 'var(--red)' } }, '탈퇴')),
-    h('div', { class: 'card' }, h('p', { class: 'muted', style: { fontSize: '13px' } }, '탈퇴하면 개인정보와 AI 대화가 즉시 삭제되고, 혼자 쓰던 가족 공간의 기록·사진도 함께 삭제돼요. 가족이 함께 쓰는 공간의 기록은 남은 가족을 위해 유지돼요.'),
+    h('div', { class: 'card' }, h('p', { class: 'muted', style: { fontSize: '13px' } }, '탈퇴하면 개인정보와 물어보기 대화가 즉시 삭제되고, 혼자 쓰던 가족 공간의 기록·사진도 함께 삭제돼요. 가족이 함께 쓰는 공간의 기록은 남은 가족을 위해 유지돼요.'),
       h('button', { class: 'btn danger', onclick: () => {
         const c = h('input', { type: 'text', placeholder: '탈퇴' });
         sheet('정말 탈퇴할까요?', (close) => h('div', null, field("확인을 위해 '탈퇴'라고 입력해 주세요", c), h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: close }, '취소'),

@@ -3,46 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>베이비픽 BabyPick — 말로 남기는 육아 기록, 기록을 아는 AI 상담</title>
-<meta name="description" content="수유·기저귀·수면을 말 한마디로 기록하고, 우리 아기 기록을 바탕으로 AI에게 물어보세요. 예방접종·검진 일정 자동 관리, 진료용 요약 리포트, 동네 야간 소아과와 육아 마켓까지.">
-<meta name="theme-color" content="#faf6ef">
+<title>베이비픽 BabyPick — 새벽 세 시에도 한 번에 끝나는 육아 기록</title>
+<meta name="description" content="수유·기저귀·잠을 버튼 한 번이나 말 한마디로 기록하고, 가족과 함께 보세요. 궁금할 땐 우리 아기 기록을 아는 도우미에게 물어보고, 예방접종·검진 일정과 우리동네 소아과, 나눔장터까지 한 곳에서.">
+<meta name="theme-color" content="#fff8f0">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta property="og:title" content="베이비픽 BabyPick — AI 육아 기록·상담">
-<meta property="og:description" content="말로 남기는 육아 기록, 기록을 아는 AI 상담, 접종 일정, 동네 소아과, 육아 마켓.">
+<meta property="og:title" content="베이비픽 — 우리 아기 육아 기록">
+<meta property="og:description" content="버튼 한 번, 말 한마디로 남기는 육아 기록. 가족과 함께 보고, 궁금할 땐 물어보세요.">
 <meta property="og:type" content="website">
 <link rel="stylesheet" href="/assets/base.css">
 <style>
-  .hero { max-width: 1080px; margin: 0 auto; padding: 28px 20px 12px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
-  .hero h1 { font-size: 40px; line-height: 1.22; letter-spacing: -.03em; margin-bottom: 16px; }
-  .hero h1 em { font-style: normal; color: var(--brand); }
+  .hero { max-width: 1080px; margin: 0 auto; padding: 24px 20px 12px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
+  .hero h1 { font: 46px/1.18 var(--font-cute); letter-spacing: 0; margin-bottom: 16px; }
+  .hero h1 em { font-style: normal; color: var(--brand); background: linear-gradient(transparent 62%, var(--sun) 62%); padding: 0 4px; }
   .hero p.lead { font-size: 17px; color: var(--ink-2); max-width: 30em; }
   .cta { display: flex; gap: 10px; flex-wrap: wrap; margin: 22px 0 10px; }
-  .cta .btn { min-height: 50px; padding: 0 22px; font-size: 16px; }
-  .phone { background: var(--paper); border: 1px solid var(--line); border-radius: 28px; padding: 18px; box-shadow: 0 10px 40px rgba(35,32,28,.10); max-width: 360px; margin-left: auto; }
-  .bubble { border-radius: 16px; padding: 10px 13px; margin: 8px 0; font-size: 14px; max-width: 86%; }
-  .bubble.me { background: var(--ink); color: #fff; margin-left: auto; border-bottom-right-radius: 6px; }
-  .bubble.ai { background: var(--line-2); border-bottom-left-radius: 6px; }
-  .mini-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; background: #fff; margin: 6px 0; }
-  .mini-card b { color: var(--sage); }
-  .sec { max-width: 1080px; margin: 0 auto; padding: 40px 20px; }
-  .sec > h2 { font-size: 26px; letter-spacing: -.02em; }
+  .cta .btn { min-height: 54px; padding: 0 24px; font-size: 16px; }
+  .stage { position: relative; max-width: 380px; margin-left: auto; padding: 26px 0; }
+  .stage i { position: absolute; border-radius: 50%; }
+  .stage i:nth-child(1) { width: 220px; height: 220px; right: -30px; top: -10px; background: var(--brand-soft); }
+  .stage i:nth-child(2) { width: 80px; height: 80px; left: -10px; bottom: 10px; background: var(--food); }
+  .stage i:nth-child(3) { width: 46px; height: 46px; right: 20px; bottom: -6px; background: var(--sun); }
+  .phone { position: relative; background: var(--bg); border-radius: 34px; padding: 16px; box-shadow: 0 18px 50px rgba(42, 37, 34, .16), 0 0 0 8px #fff; }
+  .phone .who { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .phone .who span.av { width: 38px; height: 38px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font: 19px var(--font-cute); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--coral); }
+  .phone .who b { font: 18px var(--font-cute); display: block; }
+  .phone .who small { font-size: 12px; font-weight: 600; }
+  .pcard { background: var(--brand-soft); border-radius: 22px; padding: 14px 16px; color: #3a1608; }
+  .pcard .s { font: 13px var(--font-cute); color: #8a3a1c; }
+  .pcard .b { font: 24px/1.2 var(--font-cute); }
+  .pquick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+  .pquick div { text-align: center; font-size: 11.5px; font-weight: 700; }
+  .pquick .ic { width: 100%; aspect-ratio: 1.1; border-radius: 18px; display: grid; place-items: center; margin-bottom: 4px; }
+  .ic { display: grid; place-items: center; }
+  .ic svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .ic.feed { background: var(--feed); color: var(--feed-ink); } .ic.diaper { background: var(--diaper); color: var(--diaper-ink); }
+  .ic.sleep { background: var(--sleep); color: var(--sleep-ink); } .ic.health { background: var(--health); color: var(--health-ink); }
+  .ic.food { background: var(--food); color: var(--food-ink); } .ic.grow { background: var(--grow); color: var(--grow-ink); }
+  .pline { display: flex; gap: 10px; align-items: center; background: #fff; border-radius: 16px; padding: 9px 12px; font-size: 13px; font-weight: 600; margin-top: 6px; }
+  .pline .ic { width: 30px; height: 30px; border-radius: 50%; flex: none; }
+  .pline small { margin-left: auto; font-weight: 600; }
+  .sec { max-width: 1080px; margin: 0 auto; padding: 44px 20px; }
+  .sec > h2 { font: 30px/1.25 var(--font-cute); letter-spacing: 0; }
   .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 18px; }
-  .feat { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
-  .feat .k { font-size: 12px; font-weight: 700; color: var(--brand); letter-spacing: .04em; }
-  .feat h3 { margin: 6px 0 8px; }
+  .feat { background: var(--paper); border-radius: 26px; padding: 22px; box-shadow: var(--shadow); }
+  .feat .ic { width: 52px; height: 52px; border-radius: 18px; }
+  .feat h3 { margin: 14px 0 6px; font-size: 18px; }
   .feat p { color: var(--ink-2); font-size: 14px; margin: 0; }
-  .steps { counter-reset: s; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px; }
-  .steps div { counter-increment: s; border-top: 3px solid var(--ink); padding-top: 10px; font-size: 14px; color: var(--ink-2); }
-  .steps div::before { content: counter(s, decimal-leading-zero); display: block; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
-  .safety { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  .faq details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px; counter-reset: s; }
+  .steps div { counter-increment: s; background: var(--paper); border-radius: 22px; padding: 18px; font-size: 14px; color: var(--ink-2); box-shadow: var(--shadow); }
+  .steps div::before { content: counter(s); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--sun); color: var(--ink); font: 18px var(--font-cute); margin-bottom: 10px; }
+  .safety { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .safety > div { background: var(--paper); border-radius: 22px; padding: 20px; box-shadow: var(--shadow); }
+  .faq details { background: var(--paper); border-radius: 18px; padding: 16px 18px; margin-top: 8px; box-shadow: var(--shadow); }
   .faq summary { cursor: pointer; font-weight: 700; }
   .faq p { color: var(--ink-2); margin: 8px 0 0; }
+  @media (max-width: 480px) { .topbar-simple .ghost { display: none; } }
   @media (max-width: 860px) {
-    .hero { grid-template-columns: 1fr; gap: 20px; }
-    .hero h1 { font-size: 30px; }
-    .phone { margin: 0 auto; }
+    .hero { grid-template-columns: 1fr; gap: 10px; }
+    .hero h1 { font-size: 36px; }
+    .stage { margin: 0 auto; }
     .feats { grid-template-columns: 1fr; }
     .steps { grid-template-columns: 1fr 1fr; }
     .safety { grid-template-columns: 1fr; }
@@ -53,83 +73,89 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-bottle" viewBox="0 0 24 24"><path d="M10 3h4M10.5 3v2.4L9 7.6V19a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V7.6l-1.5-2.2V3"/><path d="M9 11.5h2.5M9 15h2.5"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5s6 6.3 6 10.4a6 6 0 0 1-12 0c0-4.1 6-10.4 6-10.4z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2.5 2.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.6A7.6 7.6 0 0 1 9.4 5a7.6 7.6 0 1 0 9.6 9.6z"/><path d="M16 4.5h3l-3 3h3"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M10 14.4V5a2 2 0 0 1 4 0v9.4a4 4 0 1 1-4 0z"/><path d="M12 9.5V17"/></symbol>
+  <symbol id="i-ask" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-doctor" viewBox="0 0 24 24"><path d="M6 3.5v5a4 4 0 0 0 8 0v-5"/><path d="M10 12.5v2.5a4.5 4.5 0 0 0 9 0v-2"/><circle cx="19" cy="11" r="2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M4 8h16l-1.2 11a1 1 0 0 1-1 .9H6.2a1 1 0 0 1-1-.9z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+</svg>
 <header class="topbar-simple">
   <a class="logo" href="/"><img src="/icon.svg" alt="">베이비픽</a>
-  <nav class="row"><a class="btn small ghost" href="#features">기능</a><a class="btn small ghost" href="#safety">안전 원칙</a><a class="btn small dark" href="/app/">시작하기</a></nav>
+  <nav class="row"><a class="btn small ghost" href="#features">무엇을 하나요</a><a class="btn small ghost" href="#safety">안심 약속</a><a class="btn small primary" href="/app/">시작하기</a></nav>
 </header>
 
 <main>
   <section class="hero">
     <div>
-      <span class="chip brand">신생아~24개월 육아 앱</span>
-      <h1>새벽 세 시에도<br><em>말 한마디</em>면 기록 끝.</h1>
-      <p class="lead">"방금 분유 140 먹고 쉬 했어" — 이렇게 말하면 수유·기저귀가 정리되고, 아빠·할머니 폰에도 바로 보입니다. 쌓인 기록을 아는 AI가 걱정되는 순간 차분히 함께 확인해 드려요.</p>
+      <span class="chip brand">갓난아기부터 두 돌까지</span>
+      <h1>새벽 세 시에도<br><em>한 번에</em> 끝나는<br>육아 기록</h1>
+      <p class="lead">버튼 한 번, 아니면 "방금 분유 140 먹고 쉬 했어" 한마디면 돼요. 아빠·할머니 폰에도 바로 보이고, 걱정될 땐 우리 아기 기록을 아는 도우미에게 차분히 물어볼 수 있어요.</p>
       <div class="cta">
         <a class="btn primary" href="/app/">무료로 시작하기</a>
         <a class="btn" href="/app/#join">초대 코드로 참여</a>
       </div>
       <p class="muted" style="font-size:13px">설치 없이 웹에서 바로 쓰고, 홈 화면에 추가하면 앱처럼 열려요.</p>
     </div>
-    <div class="phone" aria-hidden="true">
-      <div class="row between"><b>콩이 · D+41</b><span class="chip sage">가족 3명 연결</span></div>
-      <div class="bubble me">방금 분유 140 먹고 쉬 했어</div>
-      <div class="mini-card"><b>✓ 저장됨</b> 분유 140ml · 기저귀 소변 (오후 2:10)</div>
-      <div class="bubble ai">오늘 수유 6회 760ml · 소변 5회예요.</div>
-      <div class="bubble me">열이 38.2도인데 괜찮을까?</div>
-      <div class="mini-card" style="border-color:#f0c3bd;background:var(--red-soft)"><b style="color:var(--red)">확인이 필요해요</b><br>생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. 가까운 야간 소아과 · 119</div>
+    <div class="stage" aria-hidden="true">
+      <i></i><i></i><i></i>
+      <div class="phone">
+        <div class="who"><span class="av">콩</span><span><b>콩이</b><small class="muted">태어난 지 42일째</small></span></div>
+        <div class="pcard"><div class="s">마지막 수유</div><div class="b">2시간 10분 전</div></div>
+        <div class="pquick">
+          <div><span class="ic feed"><svg><use href="#i-bottle"/></svg></span>분유</div>
+          <div><span class="ic diaper"><svg><use href="#i-drop"/></svg></span>쉬</div>
+          <div><span class="ic sleep"><svg><use href="#i-moon"/></svg></span>잠들었어요</div>
+          <div><span class="ic health"><svg><use href="#i-thermo"/></svg></span>체온</div>
+        </div>
+        <div class="pline"><span class="ic feed"><svg><use href="#i-bottle"/></svg></span>분유 140ml<small class="muted">오후 2:10 · 엄마</small></div>
+        <div class="pline"><span class="ic sleep"><svg><use href="#i-moon"/></svg></span>낮잠 1시간 20분<small class="muted">오후 12:30 · 아빠</small></div>
+      </div>
     </div>
   </section>
 
   <section class="sec" id="features">
-    <h2>한 앱에서 끝나는 육아 일</h2>
+    <h2>육아에 필요한 건 여기 다 있어요</h2>
     <div class="feats">
-      <div class="feat"><div class="k">기록</div><h3>말·사진으로 남기는 기록</h3><p>대화하듯 말하면 수유·기저귀·수면·체온·투약이 분류돼 저장돼요. 젖병 사진으로 먹은 양을 읽고, 버튼 한 번 기록과 오프라인 기록도 지원합니다.</p></div>
-      <div class="feat"><div class="k">상담</div><h3>우리 아기 기록을 아는 AI</h3><p>최근 7일 기록과 운영팀이 관리하는 육아 자료를 근거로 답해요. 응급 신호는 규칙 엔진이 먼저 잡아 야간 소아과와 119 연결을 띄웁니다.</p></div>
-      <div class="feat"><div class="k">일정</div><h3>접종·검진 자동 일정</h3><p>생년월일만 넣으면 국가예방접종·영유아검진 일정이 만들어지고 D-7, D-1, 당일 알림을 드려요. 조리원 안내문은 사진 한 장으로 등록.</p></div>
-      <div class="feat"><div class="k">진료</div><h3>의사에게 보여줄 요약</h3><p>체온 추이, 투약, 대변 사진, 수유량을 한 장으로 정리해 24시간 만료 링크나 비밀번호로 공유할 수 있어요.</p></div>
-      <div class="feat"><div class="k">동네</div><h3>지금 문 연 소아과·약국</h3><p>야간·달빛어린이병원, 영유아검진 기관을 찾고, 부모들이 남긴 실시간 대기 현황을 확인하세요. 같은 동네·같은 개월 수 커뮤니티도 있어요.</p></div>
-      <div class="feat"><div class="k">마켓</div><h3>월령 맞춤 육아 마켓</h3><p>우리 아기 개월 수에 맞는 동네 물건이 먼저 보여요. 사진 한 장이면 제목·가격 초안을 써 드리고, 개봉 분유·의약품 같은 거래 금지 품목은 걸러 냅니다.</p></div>
+      <div class="feat"><span class="ic feed"><svg><use href="#i-bottle"/></svg></span><h3>누르거나 말하면 기록 끝</h3><p>수유·기저귀·잠·체온·약을 버튼 한 번으로 남겨요. 말로 적어도 알아서 나눠 저장하고, 젖병 사진을 찍으면 먹은 양도 읽어 줘요. 인터넷이 끊겨도 폰에 보관했다가 나중에 저장해요.</p></div>
+      <div class="feat"><span class="ic sleep"><svg><use href="#i-ask"/></svg></span><h3>궁금할 땐 물어보기</h3><p>최근 일주일 기록을 보고 답해 드려요. 열·숨쉬기 같은 위험 신호는 정해 둔 기준으로 먼저 알아채서 야간 소아과와 119를 바로 보여 줘요.</p></div>
+      <div class="feat"><span class="ic food"><svg><use href="#i-cal"/></svg></span><h3>예방접종·검진 알아서 챙기기</h3><p>생일만 넣으면 국가예방접종과 영유아검진 일정이 채워지고, 일주일 전·하루 전·당일에 알려 드려요. 조리원 안내문은 사진 한 장으로 등록해요.</p></div>
+      <div class="feat"><span class="ic health"><svg><use href="#i-doctor"/></svg></span><h3>병원에 보여줄 기록지</h3><p>체온 변화, 먹인 약, 응가 사진, 먹은 양을 한 장으로 정리해요. 비밀번호를 걸거나 하루 뒤 사라지는 링크로 의사 선생님께 보여 줄 수 있어요.</p></div>
+      <div class="feat"><span class="ic grow"><svg><use href="#i-pin"/></svg></span><h3>우리동네 소아과·약국</h3><p>지금 문 연 야간·달빛어린이병원과 검진 병원을 찾고, 다른 부모가 남긴 대기 상황도 볼 수 있어요. 같은 동네, 같은 개월 수 부모 모임도 있어요.</p></div>
+      <div class="feat"><span class="ic diaper"><svg><use href="#i-bag"/></svg></span><h3>개월 수에 맞는 나눔장터</h3><p>우리 아기 개월 수에 맞는 동네 물건이 먼저 보여요. 사진을 올리면 제목과 가격을 대신 써 주고, 뜯은 분유나 약처럼 거래하면 안 되는 물건은 막아요.</p></div>
     </div>
   </section>
 
   <section class="sec">
-    <h2>가족 모두가 같은 화면을 봐요</h2>
+    <h2>가족 모두 같은 화면을 봐요</h2>
     <div class="steps">
-      <div>아기 프로필을 만들면 접종·검진 일정이 자동으로 채워져요.</div>
-      <div>초대 코드로 배우자·조부모·도우미를 연결하고 권한을 정해요.</div>
-      <div>누가 기록하든 모두의 화면에 바로 반영돼요.</div>
-      <div>도우미 권한은 언제든 한 번에 해제할 수 있어요.</div>
+      <div>아기를 등록하면 접종·검진 일정이 자동으로 채워져요.</div>
+      <div>초대 코드로 배우자·조부모·돌봄 선생님을 불러요.</div>
+      <div>누가 기록하든 모두의 화면에 바로 보여요.</div>
+      <div>돌봄 선생님 권한은 언제든 한 번에 끊을 수 있어요.</div>
     </div>
   </section>
 
   <section class="sec" id="safety">
-    <h2>안전 원칙</h2>
+    <h2>안심 약속</h2>
     <div class="safety">
-      <div>
-        <h3>진단하지 않습니다</h3>
-        <p class="ink2">베이비픽의 AI 답변은 건강 정보와 참고 가이드예요. 약 용량 지시나 진단을 하지 않으며, 모든 상담 화면에 이 사실을 표시합니다. 아기 상태가 걱정되면 소아청소년과 전문의와 상담하세요.</p>
-      </div>
-      <div>
-        <h3>응급 신호는 규칙이 먼저</h3>
-        <p class="ink2">생후 100일 미만 38℃ 이상 발열, 호흡 곤란, 경련, 혈변 같은 신호는 AI 판단 이전에 규칙으로 먼저 감지해 경고합니다. 위급하면 바로 119에 연락하세요.</p>
-      </div>
-      <div>
-        <h3>기록은 가족 안에서만</h3>
-        <p class="ink2">기록과 사진은 초대한 가족만 볼 수 있고 사진은 암호화해 저장해요. 진료 리포트 공유 링크는 24시간 뒤 자동 만료됩니다.</p>
-      </div>
-      <div>
-        <h3>커뮤니티 개인정보 보호</h3>
-        <p class="ink2">게시글의 전화번호·주소·이메일은 자동으로 가려지고, 신고가 누적된 글은 바로 숨김 처리 후 운영자가 검토합니다.</p>
-      </div>
+      <div><h3>진단하지 않아요</h3><p class="ink2">도우미 답변은 건강 정보와 참고용 안내예요. 약 용량을 정하거나 병을 진단하지 않고, 대화 화면마다 이 사실을 보여 드려요. 걱정되면 소아청소년과 선생님과 꼭 상담하세요.</p></div>
+      <div><h3>위험 신호는 기준이 먼저</h3><p class="ink2">100일 전 아기의 38℃ 이상 열, 숨쉬기 힘들어함, 경련, 피 섞인 변 같은 신호는 정해 둔 기준으로 먼저 알려 드려요. 위급하면 바로 119에 연락하세요.</p></div>
+      <div><h3>기록은 가족끼리만</h3><p class="ink2">기록과 사진은 초대한 가족만 볼 수 있고, 사진은 암호화해서 보관해요. 병원 기록지 링크는 하루가 지나면 저절로 닫혀요.</p></div>
+      <div><h3>모임 글도 안전하게</h3><p class="ink2">글에 적힌 전화번호·주소·이메일은 자동으로 가려지고, 신고가 쌓인 글은 바로 숨긴 뒤 운영팀이 살펴봐요.</p></div>
     </div>
   </section>
 
   <section class="sec faq">
     <h2>자주 묻는 질문</h2>
-    <details><summary>무료인가요?</summary><p>네, 현재 모든 기능을 무료로 제공합니다. AI 기능은 서비스 안정을 위해 하루 사용량 한도가 있을 수 있어요.</p></details>
-    <details><summary>앱을 설치해야 하나요?</summary><p>웹 브라우저에서 바로 쓸 수 있어요. 휴대폰 브라우저 메뉴의 '홈 화면에 추가'를 누르면 앱처럼 열리고, 인터넷이 잠시 끊겨도 기록이 보관됐다가 연결되면 저장됩니다.</p></details>
-    <details><summary>구글 캘린더와 연동되나요?</summary><p>설정에서 구글 계정을 연결하면 '베이비픽' 전용 캘린더에 접종·검진·예약 일정이 함께 들어가고, 부부 일정이 겹치는지도 확인할 수 있어요.</p></details>
-    <details><summary>탈퇴하면 기록은 어떻게 되나요?</summary><p>설정 &gt; 계정에서 탈퇴하면 개인정보는 즉시 삭제되고, 혼자 쓰던 가족 공간의 기록도 함께 삭제됩니다. 자세한 내용은 개인정보처리방침을 확인해 주세요.</p></details>
+    <details><summary>무료인가요?</summary><p>네, 지금은 모든 기능이 무료예요. 물어보기는 서비스가 안정적으로 돌아가도록 하루 사용량에 한도가 있을 수 있어요.</p></details>
+    <details><summary>앱을 설치해야 하나요?</summary><p>웹 브라우저에서 바로 쓸 수 있어요. 휴대폰 브라우저 메뉴의 '홈 화면에 추가'를 누르면 앱처럼 열리고, 인터넷이 잠시 끊겨도 기록은 보관됐다가 연결되면 저장돼요.</p></details>
+    <details><summary>구글 캘린더에도 넣을 수 있나요?</summary><p>설정에서 구글 계정을 연결하면 '베이비픽' 캘린더에 접종·검진·예약 일정이 함께 들어가고, 엄마 아빠 일정이 겹치는지도 볼 수 있어요.</p></details>
+    <details><summary>탈퇴하면 기록은 어떻게 되나요?</summary><p>설정 &gt; 계정에서 탈퇴하면 개인정보는 바로 삭제되고, 혼자 쓰던 가족 공간의 기록도 함께 삭제돼요. 자세한 내용은 개인정보처리방침을 확인해 주세요.</p></details>
   </section>
 </main>
 

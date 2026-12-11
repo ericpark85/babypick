@@ -72,7 +72,7 @@ function authScreen(mode = 'login') {
   const consent = h('div', { class: mode === 'signup' ? '' : 'hide' },
     h('label', { class: 'check' }, c1, h('span', null, '(필수) ', h('a', { href: '/terms/', target: '_blank' }, '서비스 이용약관'), '에 동의합니다.')),
     h('label', { class: 'check' }, c2, h('span', null, '(필수) ', h('a', { href: '/privacy/', target: '_blank' }, '개인정보 수집·이용'), '(아기 건강 기록 포함)에 동의합니다.')),
-    h('label', { class: 'check' }, c3, h('span', null, '(필수) AI 답변은 의학적 진단이 아닌 참고 정보이며, 응급 시 119·의료기관에 먼저 연락해야 함을 이해했습니다.')));
+    h('label', { class: 'check' }, c3, h('span', null, '(필수) 도우미 답변은 의학적 진단이 아닌 참고 정보이며, 응급 시 119·의료기관에 먼저 연락해야 함을 이해했습니다.')));
   const submit = busy(async (e) => {
     e.preventDefault?.();
     if (mode === 'signup' && !(c1.checked && c2.checked && c3.checked)) throw new Error('필수 항목에 모두 동의해 주세요.');
@@ -93,6 +93,7 @@ function authScreen(mode = 'login') {
   const anySocial = p.google || p.kakao || p.apple;
   clear(app).append(h('div', { class: 'auth' },
     h('a', { class: 'logo', href: '/' }, h('img', { src: '/icon.svg', alt: '' }), '베이비픽'),
+    h('div', { class: 'welcome', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('img', { src: '/icon.svg', alt: '' })),
     h('h2', null, mode === 'signup' ? '가입하고 기록을 시작해요' : '다시 만나서 반가워요'),
     h('p', { class: 'muted' }, '아기 기록은 초대한 가족만 볼 수 있어요.'),
     msg ? h('div', { class: 'notice warn', style: { margin: '10px 0' } }, msg) : null,
@@ -141,7 +142,7 @@ export function babyForm(initial = {}, onSave) {
     field('아기 이름', name),
     h('div', { style: { margin: '0 0 12px' } }, seg([['born', '태어났어요'], ['due', '아직 뱃속이에요']], st.born, (v) => { st.born = v; drawBirth(); })),
     birthWrap,
-    h('div', { class: 'field' }, h('span', { style: { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '4px' } }, '성별 (성장 백분위 계산용)'), seg([['F', '여아'], ['M', '남아'], ['', '선택 안 함']], st.gender, (v) => { st.gender = v; })),
+    h('div', { class: 'field' }, h('span', { style: { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '4px' } }, '성별 (또래 비교에 써요)'), seg([['F', '여아'], ['M', '남아'], ['', '선택 안 함']], st.gender, (v) => { st.gender = v; })),
     field('알레르기 (있다면)', al),
     h('button', { class: 'btn primary block', style: { minHeight: '50px' }, onclick: save }, initial.id ? '저장' : '아기 등록하고 시작하기'));
 }
@@ -149,6 +150,7 @@ export function babyForm(initial = {}, onSave) {
 function onboarding() {
   clear(app).append(h('div', { class: 'auth' },
     h('div', { class: 'logo' }, h('img', { src: '/icon.svg', alt: '' }), '베이비픽'),
+    h('div', { class: 'welcome', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('img', { src: '/icon.svg', alt: '' })),
     h('h2', null, '아기를 소개해 주세요'),
     h('p', { class: 'muted' }, '생년월일을 넣으면 국가예방접종·영유아검진 일정을 자동으로 만들어 드려요.'),
     babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); toast(`${body.name}의 공간을 만들었어요.`); location.hash = '#today'; start(); }),
@@ -176,7 +178,7 @@ function joinScreen(code) {
 
 // ---- shell --------------------------------------------------------------------------------------
 let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
-const TABS = [['today', '오늘', 'today'], ['chat', 'AI 대화', 'chat'], ['calendar', '일정', 'cal'], ['local', '동네', 'local'], ['market', '마켓', 'market']];
+const TABS = [['today', '오늘', 'today'], ['chat', '물어보기', 'ask'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
 
 function start() {
   buildShell();
@@ -216,7 +218,7 @@ export function drawTop() {
   const b = S.baby;
   const babyBtn = h('button', { class: 'baby grow', onclick: babySwitcher },
     h('span', { class: 'av' }, b ? b.name.slice(0, 1) : '+'),
-    h('span', { class: 'ell' }, h('b', null, b ? b.name : '아기 등록'), h('small', { class: 'muted' }, b ? b.age?.label || '' : '프로필을 만들어 주세요')));
+    h('span', { class: 'ell' }, h('b', null, b ? b.name : '아기 등록'), h('small', { class: 'muted' }, b ? b.age?.label || '' : '눌러서 아기를 등록해요')));
   const bell = h('a', { class: 'icon-btn', href: '#notifications', 'aria-label': '알림' }, icon('bell'), S.me?.unread ? h('span', { class: 'badge' }, S.me.unread > 9 ? '9+' : S.me.unread) : null);
   const menu = h('a', { class: 'icon-btn', href: '#more', 'aria-label': '설정' }, icon('menu'));
   clear(topEl).append(babyBtn, bell, menu);
@@ -277,7 +279,7 @@ export async function render() {
 }
 export function needBaby(el) {
   if (S.baby) return false;
-  el.append(h('div', { class: 'card center' }, h('p', null, '먼저 아기 프로필을 등록해 주세요.'), h('a', { class: 'btn primary', href: '#more/babies/new' }, '아기 등록')));
+  el.append(h('div', { class: 'card center' }, h('p', null, '먼저 아기를 등록해 주세요.'), h('a', { class: 'btn primary', href: '#more/babies/new' }, '아기 등록')));
   return true;
 }
 
