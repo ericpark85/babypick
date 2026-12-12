@@ -9,7 +9,7 @@
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/base.css">
 <style>
-  body { background: #efe8dc; }
+  body { background: #d3e5da; }
   .page { max-width: 820px; margin: 20px auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 28px 30px; }
   .bar { max-width: 820px; margin: 16px auto 0; display: flex; gap: 8px; justify-content: space-between; padding: 0 4px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
@@ -89,9 +89,9 @@ function tempChart(temps) {
   const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('width', '100%'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', '체온 추이');
   const add = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.append(e); };
-  for (const v of [37, 38, 39]) { add('line', { x1: L, x2: W - 10, y1: y(v), y2: y(v), stroke: v === 38 ? '#f0c3bd' : '#f1ebe1', 'stroke-dasharray': v === 38 ? '4 3' : '' }); add('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v); }
+  for (const v of [37, 38, 39]) { add('line', { x1: L, x2: W - 10, y1: y(v), y2: y(v), stroke: v === 38 ? '#f0c3bd' : '#e4f0e9', 'stroke-dasharray': v === 38 ? '4 3' : '' }); add('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v); }
   add('polyline', { points: temps.map((t) => `${x(t.at)},${y(t.c)}`).join(' '), fill: 'none', stroke: '#b3261e', 'stroke-width': 2 });
-  temps.forEach((t) => add('circle', { cx: x(t.at), cy: y(t.c), r: 3, fill: t.c >= 38 ? '#b3261e' : '#8f877c' }));
+  temps.forEach((t) => add('circle', { cx: x(t.at), cy: y(t.c), r: 3, fill: t.c >= 38 ? '#b3261e' : '#5b7067' }));
   add('text', { x: L, y: H - 4 }, hm(x0)); add('text', { x: W - 10, y: H - 4, 'text-anchor': 'end' }, hm(x1));
   return svg;
 }

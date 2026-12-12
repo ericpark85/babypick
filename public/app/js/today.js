@@ -137,22 +137,22 @@ function hero(b, sm, reload, redraw, wake) {
   let big, sub, acts;
   if (bt) {
     const sideBtn = (s, l) => h('button', { class: 'btn' + (bt.side === s ? ' on' : ''), onclick: () => { btStart(s); redraw(); } }, l, ' ', h('span', { class: 'num', 'data-bt': s }, clock(btSide(bt, s))));
-    big = h('div', { class: 'big' }, '모유 먹는 중', h('br'), h('span', { 'data-bt': 'T' }, clock(btSide(bt, 'T'))));
+    big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, '모유 먹는 중'), h('span', { 'data-bt': 'T' }, clock(btSide(bt, 'T'))));
     sub = '바꿔 물리면 반대쪽을 눌러 주세요.';
     acts = [sideBtn('L', '왼쪽'), sideBtn('R', '오른쪽'), h('button', { class: 'btn primary', onclick: () => breastFinish(reload, redraw) }, '다 먹었어요')];
   } else if (sm.sleeping_since) {
-    big = h('div', { class: 'big' }, '꿈나라에 간 지', h('br'), h('span', { 'data-since': sm.sleeping_since }, clock(Date.now() - sm.sleeping_since)));
+    big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, '꿈나라에 간 지'), h('span', { 'data-since': sm.sleeping_since }, clock(Date.now() - sm.sleeping_since)));
     sub = Date.now() - sm.sleeping_since > 12 * 3600e3 ? '깬 기록을 깜빡하셨나요? ‘깼어요’를 누른 뒤 기록을 눌러 시간을 고칠 수 있어요.' : '깨면 ‘깼어요’를 눌러 주세요.';
     acts = [h('button', { class: 'btn primary', onclick: wake }, icon('sun'), '깼어요'), ask];
   } else if (lastFeed) {
     const gap = (Date.now() - lastFeed.at) / 60000;
-    big = h('div', { class: 'big' }, '마지막 수유', h('br'), ago(lastFeed.at));
+    big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, '마지막 수유'), ago(lastFeed.at));
     sub = every
       ? (gap < every ? `보통 ${dur(every)}마다 먹어요. ${dur(every - gap)}쯤 뒤에 배고플 수 있어요.` : `보통 ${dur(every)}마다 먹었어요. 먹을 때가 됐을 수 있어요.`)
       : lastFeed.text;
     acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '수유 기록하기'), ask];
   } else {
-    big = h('div', { class: 'big' }, `${b.name}의 하루를`, h('br'), '시작해 볼까요?');
+    big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, `${b.name}의 하루`), '시작해 볼까요?');
     sub = '먹인 뒤에 아래 ‘수유’를 한 번만 눌러 주세요.';
     acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '첫 수유 기록하기'), ask];
   }
@@ -167,7 +167,7 @@ function tempMeaning(c) {
 }
 
 function undoToast(msg, id, reload) {
-  const t = h('div', { class: 'toast', role: 'status' }, msg, id ? h('button', { class: 'linkbtn', style: { color: '#ffd9c7', marginLeft: '10px' }, onclick: busy(async () => { await api('/api/care/' + id, { method: 'DELETE' }); t.remove(); toast('취소했어요.'); reload(); }) }, '되돌리기') : null);
+  const t = h('div', { class: 'toast', role: 'status' }, msg, id ? h('button', { class: 'linkbtn', style: { marginLeft: '10px' }, onclick: busy(async () => { await api('/api/care/' + id, { method: 'DELETE' }); t.remove(); toast('취소했어요.'); reload(); }) }, '되돌리기') : null);
   document.body.append(t);
   setTimeout(() => t.remove(), 4500);
 }

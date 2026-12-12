@@ -177,7 +177,7 @@ export async function notifications(el) {
   const list = r.notifications || [];
   if (list.some((n) => !n.read_at)) api('/api/notifications/read', { body: {} }).then(() => { S.me.unread = 0; }).catch(() => {});
   el.append(h('h3', { style: { margin: '4px 0 12px' } }, '알림'),
-    list.length ? h('div', { class: 'list' }, ...list.map((n) => h('a', { class: 'li', href: (n.link || '#today').replace(/^\/app\//, ''), style: n.read_at ? {} : { background: '#fffaf3' } },
+    list.length ? h('div', { class: 'list' }, ...list.map((n) => h('a', { class: 'li', href: (n.link || '#today').replace(/^\/app\//, ''), style: n.read_at ? {} : { background: 'var(--line-2)' } },
       h('div', { class: 'x' }, h('b', null, n.title), n.body ? h('small', { class: 'ink2' }, n.body) : null, h('small', { class: 'muted' }, ago(n.created_at))),
       n.read_at ? null : h('span', { class: 'chip brand' }, '새 알림')))) : h('div', { class: 'list' }, h('div', { class: 'empty' }, '알림이 없어요.')));
 }

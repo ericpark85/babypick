@@ -45,20 +45,20 @@ function chart(curves, points, kind) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', `${label} 성장 곡선`);
   const el = (t, a, txt) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; svg.append(e); return e; };
   const step = maxM <= 12 ? 2 : 3;
-  for (let m = 0; m <= maxM; m += step) { el('line', { x1: x(m), x2: x(m), y1: T, y2: H - B, stroke: '#f6eee3' }); el('text', { x: x(m), y: H - 8, 'text-anchor': 'middle' }, `${m}`); }
+  for (let m = 0; m <= maxM; m += step) { el('line', { x1: x(m), x2: x(m), y1: T, y2: H - B, stroke: '#e4f0e9' }); el('text', { x: x(m), y: H - 8, 'text-anchor': 'middle' }, `${m}`); }
   const ticks = 5;
-  for (let i = 0; i <= ticks; i++) { const v = lo + ((hi - lo) * i) / ticks; el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#f6eee3' }); el('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v.toFixed(kind === 'weight' ? 1 : 0)); }
+  for (let i = 0; i <= ticks; i++) { const v = lo + ((hi - lo) * i) / ticks; el('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#e4f0e9' }); el('text', { x: L - 4, y: y(v) + 3, 'text-anchor': 'end' }, v.toFixed(kind === 'weight' ? 1 : 0)); }
   el('text', { x: W - R, y: H - 8, 'text-anchor': 'end' }, '개월');
-  const tone = { '3': '#d9cfbf', '10': '#d9cfbf', '25': '#c4b8a5', '50': '#8f877c', '75': '#c4b8a5', '90': '#d9cfbf', '97': '#d9cfbf' };
+  const tone = { '3': '#cfe2d7', '10': '#cfe2d7', '25': '#a9c6b6', '50': '#5b7067', '75': '#a9c6b6', '90': '#cfe2d7', '97': '#cfe2d7' };
   for (const [p, line] of Object.entries(curves)) {
     const seg2 = line.filter(([m]) => m <= maxM);
-    el('polyline', { points: seg2.map(([m, v]) => `${x(m)},${y(v)}`).join(' '), fill: 'none', stroke: tone[p] || '#ccc', 'stroke-width': p === '50' ? 1.6 : 1, 'stroke-dasharray': p === '50' ? '' : '3 3' });
+    el('polyline', { points: seg2.map(([m, v]) => `${x(m)},${y(v)}`).join(' '), fill: 'none', stroke: tone[p] || '#cfe2d7', 'stroke-width': p === '50' ? 1.6 : 1, 'stroke-dasharray': p === '50' ? '' : '3 3' });
     const last = seg2[seg2.length - 1];
     if (last) el('text', { x: x(last[0]) + 3, y: y(last[1]) + 3 }, p);
   }
   if (pts.length) {
-    el('polyline', { points: pts.map(([m, v]) => `${x(m)},${y(v)}`).join(' '), fill: 'none', stroke: '#c2411f', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-    pts.forEach(([m, v]) => el('circle', { cx: x(m), cy: y(v), r: 4.5, fill: '#fff', stroke: '#c2411f', 'stroke-width': 2.5 }));
+    el('polyline', { points: pts.map(([m, v]) => `${x(m)},${y(v)}`).join(' '), fill: 'none', stroke: '#0b7a52', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    pts.forEach(([m, v]) => el('circle', { cx: x(m), cy: y(v), r: 4.5, fill: '#fff', stroke: '#0b7a52', 'stroke-width': 2.5 }));
   }
   el('text', { x: L, y: T + 10 }, `${label} (${unit})`);
   return svg;
