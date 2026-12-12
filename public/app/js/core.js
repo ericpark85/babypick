@@ -177,7 +177,8 @@ export function sheet(title, content, opts = {}) {
   bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
   document.addEventListener('keydown', esc);
   document.body.append(bg);
-  setTimeout(() => bg.querySelector('input:not([type=hidden]),textarea,select')?.focus?.(), 60);
+  // no keyboard popping up unless the sheet is about typing (one-handed use)
+  if (opts.focus) setTimeout(() => bg.querySelector('input[type=text],input:not([type]),textarea')?.focus?.(), 60);
   return close;
 }
 export function confirmSheet(title, msg, okLabel = '확인', danger = false) {

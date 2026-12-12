@@ -284,6 +284,19 @@ pub async fn list(cx: &Cx, u: &User, q: Value) -> R<Response> {
     ok(json!({ "logs": rows.into_iter().map(|r| row_out(cx, r)).collect::<Vec<_>>() }))
 }
 
+/// The usual gap between feeds, in minutes: the median of recent gaps between 30 minutes and 6 hours
+/// (longer gaps are night stretches or missed logs). None until there are 4 such gaps.
+pub fn feed_rhythm(at: &[i64]) -> Option<i64> {
+    let mut gaps: Vec<i64> = at.windows(2).map(|w| (w[1] - w[0]) / MIN).filter(|g| (30..=360).contains(g)).collect();
+    if gaps.len() < 4 {
+        return None;
+    }
+    let n = gaps.len();
+    let mut recent = gaps.split_off(n.saturating_sub(12));
+    recent.sort_unstable();
+    Some(recent[recent.len() / 2])
+}
+
 /// Totals for one KST day plus a 7-day series.
 pub async fn summary_value(cx: &Cx, bb: &Value, day: i64) -> R<Value> {
     let start = kst_ms(day - 6, 0, 0);
@@ -299,12 +312,16 @@ pub async fn summary_value(cx: &Cx, bb: &Value, day: i64) -> R<Value> {
         .collect();
     let mut last: serde_json::Map<String, Value> = serde_json::Map::new();
     let mut open_sleep: Option<i64> = None;
+    let mut feed_at: Vec<i64> = Vec::new();
     for r in &rows {
         let cat = s(r, "category");
         let v = pj(r, "value_json");
         let at = i(r, "logged_at");
         let d = kst_day(at) - (day - 6);
-        last.insert(cat.clone(), json!({ "at": at, "text": describe(&cat, &v, at, oi(r, "end_at")) }));
+        last.insert(cat.clone(), json!({ "at": at, "end": oi(r, "end_at"), "text": describe(&cat, &v, at, oi(r, "end_at")) }));
+        if cat == "FEEDING" {
+            feed_at.push(at);
+        }
         if cat == "SLEEP" {
             let e = oi(r, "end_at").unwrap_or_else(|| now().min(end));
             if oi(r, "end_at").is_none() {
@@ -350,7 +367,8 @@ pub async fn summary_value(cx: &Cx, bb: &Value, day: i64) -> R<Value> {
         }
     }
     let today = days[6].clone();
-    Ok(json!({ "date": fmt_date(day), "today": today, "week": days, "last": last, "sleeping_since": open_sleep, "age": kids::age_info(bb) }))
+    let rhythm = json!({ "feed_every_min": feed_rhythm(&feed_at) });
+    Ok(json!({ "date": fmt_date(day), "today": today, "week": days, "last": last, "rhythm": rhythm, "sleeping_since": open_sleep, "age": kids::age_info(bb) }))
 }
 
 pub async fn summary(cx: &Cx, u: &User, q: Value) -> R<Response> {
@@ -825,5 +843,19 @@ fn guess_daily(name: &str, unit: &str) -> f64 {
         20.0
     } else {
         0.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feed_rhythm_uses_median_daytime_gap() {
+        let m = |x: i64| x * MIN;
+        assert_eq!(feed_rhythm(&[0, m(180), m(360)]), None);
+        // gaps 180, 170, 600 (night, ignored), 190, 175, 10 (ignored)
+        let at = [0, m(180), m(350), m(950), m(1140), m(1315), m(1325)];
+        assert_eq!(feed_rhythm(&at), Some(180));
     }
 }

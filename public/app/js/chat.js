@@ -31,9 +31,15 @@ export async function chat(el, route, mainEl) {
       h('div', { class: 'suggest' }, ...SUGGEST.map((t) => h('button', { onclick: () => send({ text: t }) }, t))),
       h('div', { class: 'row' }, camBtn, micBtn, h('div', { class: 'grow' }, input), sendBtn)));
 
+  // empty chat: a short hello and three ways to start, each one tap (no reading a manual first)
   function drawEmpty() {
-    clear(list).append(h('div', { class: 'msg assistant' }, h('div', { class: 'b' },
-      `${S.baby.name} 기록을 도와드릴게요.\n• "방금 분유 140 먹었어"처럼 말하면 바로 기록돼요.\n• 젖병 사진을 보내면 먹은 양을 읽어 드려요.\n• 조리원·병원 안내문 사진으로 일정을 한 번에 등록할 수 있어요.\n• 궁금한 증상은 최근 기록을 바탕으로 함께 살펴볼게요.`)));
+    const start = (ic, t, ex, fn) => h('button', { class: 'starter', onclick: fn }, h('span', { class: 'si' }, icon(ic)), h('span', null, h('b', null, t), h('small', null, ex)));
+    clear(list).append(
+      h('div', { class: 'msg assistant' }, h('div', { class: 'b' }, `안녕하세요! ${S.baby.name} 기록을 도와드릴게요.\n편하게 말하듯 적거나, 아래에서 골라 보세요.`)),
+      h('div', { class: 'starters' },
+        start('note', '말로 기록하기', '“방금 분유 140 먹었어”', () => send({ text: '방금 분유 140 먹었어' })),
+        start('ask', '궁금한 것 묻기', '“열이 38도인데 어떻게 해?”', () => send({ text: '열이 38도인데 어떻게 해?' })),
+        start('cam', '사진으로 보내기', '젖병 눈금·병원 안내문', photoMenu)));
   }
   async function loadSession() {
     if (!st.sid) return drawEmpty();

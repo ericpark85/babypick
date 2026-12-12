@@ -4,44 +4,84 @@ import { needBaby } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
 
+// Easy-UX rules used on this screen (see the design system's "쉬운 사용" page):
+//  1. one status + one next step at the top (Toss: show the first thing to do)
+//  2. four big care cards, each both shows the state and records with one tap (one-handed use)
+//  3. the rest of the record types stay one row below (progressive disclosure)
+//  4. timers instead of typing minutes (Huckleberry: quick timer first, details optional)
+//  5. numbers come with what they mean ("어제 8번", "열이 조금 있어요")
 export async function today(el) {
   if (needBaby(el)) return;
   const b = S.baby;
   const wrap = h('div');
   el.append(wrap);
-  let timer = null;
+  let timer = null, last = null, showAll = false;
   const load = async () => {
     const [sm, lg] = await Promise.all([
       api(`/api/summary?baby_id=${b.id}`),
       api(`/api/care?baby_id=${b.id}&from=${todayStart() - 6 * 3600e3}`),
     ]);
-    draw(sm, lg.logs || []);
+    last = [sm, lg.logs || []];
+    draw(...last);
   };
+  const redraw = () => { if (last) draw(...last); };
   const draw = (sm, logs) => {
     const t = sm.today || {};
-    const lastFeed = sm.last?.FEEDING;
+    const y = (sm.week || [])[5] || {};
+    const L = sm.last || {};
+    const sleeping = sm.sleeping_since;
     const pending = queue().filter((q) => q.baby_id === b.id);
+    const todays = logs.filter((l) => l.logged_at >= todayStart() || (l.category === 'SLEEP' && !l.end_at));
+    const shown = showAll ? todays : todays.slice(0, 5);
+    const oneTap = (category, value, label) => busy(async (e) => {
+      e?.stopPropagation?.();
+      const r = await saveLog({ category, value });
+      if (r.offline) return load().catch(() => {});
+      undoToast(`${label} 기록했어요`, r.log?.id, load);
+      load();
+    });
+    const wake = busy(async (e) => { e?.stopPropagation?.(); await api('/api/care', { body: { baby_id: b.id, category: 'SLEEP', action: 'end' } }); toast('잘 잤어요! 깬 시간을 적었어요.'); load(); });
     clear(wrap).append(
       (t.max_temp && t.max_temp >= 38) ? h('div', { class: 'notice red', style: { marginBottom: '12px' } },
         h('b', null, `오늘 최고 체온 ${t.max_temp.toFixed(1)}℃`), h('br'),
         (b.age?.days ?? 999) < 100 ? '생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. ' : '처지거나 잘 먹지 않으면 진료를 받아 보세요. ',
         h('a', { href: '#local?filter=night&emergency=1' }, '야간·응급 소아과 보기'), ' · ', h('a', { href: 'tel:119' }, '119')) : null,
-      hero(b, sm, lastFeed),
-      h('div', { class: 'tiles' },
-        tile('FEEDING', '수유', `${t.feeds || 0}번`, [t.feed_ml ? `${t.feed_ml}ml` : '', t.breast_min ? `모유 ${t.breast_min}분` : ''].filter(Boolean).join(' · ') || '오늘'),
-        tile('DIAPER', '기저귀', `${(t.pee || 0) + (t.poo || 0)}번`, `쉬 ${t.pee || 0} · 응가 ${t.poo || 0}`),
-        tile('SLEEP', '잠', dur(t.sleep_min || 0), sm.sleeping_since ? '지금 자는 중' : '오늘'),
-        tile('TEMP', '체온', t.max_temp ? `${t.max_temp.toFixed(1)}°` : '—', t.max_temp ? '오늘 가장 높은' : '안 쟀어요')),
-      h('div', { class: 'sec-h' }, h('h3', null, '눌러서 바로 기록'), h('a', { href: '#chat' }, '말로 적기 →')),
-      quickGrid(sm, load),
+      hero(b, sm, load, redraw, wake),
+      h('div', { class: 'cards' },
+        btGet()
+          ? careCard('feed', ['feed', 'breast'], '수유', h('span', { 'data-bt': 'T' }, clock(btSide(btGet(), 'T'))), '모유 먹는 중',
+            () => breastFinish(load, redraw), h('span', { class: 'go' }, '다 먹었어요'))
+          : careCard('feed', ['feed', 'bottle'], '수유', L.FEEDING ? ago(L.FEEDING.at) : '아직 없어요', `오늘 ${t.feeds || 0}번 · 어제 ${y.feeds || 0}번`,
+            () => feedSheet(null, load, redraw), h('span', { class: 'go' }, icon('plus'), '기록')),
+        careCard('diaper', ['diaper', 'diaper'], '기저귀', L.DIAPER ? ago(L.DIAPER.at) : '아직 없어요', `쉬 ${t.pee || 0} · 응가 ${t.poo || 0}`,
+          () => diaperSheet(load),
+          h('span', { class: 'pair' },
+            h('button', { type: 'button', onclick: oneTap('DIAPER', { pee: true, poo: false }, '쉬'), 'aria-label': '쉬 바로 기록' }, '쉬'),
+            h('button', { type: 'button', onclick: (e) => { e.stopPropagation(); diaperSheet(load, 'poo'); }, 'aria-label': '응가 기록' }, '응가'))),
+        sleeping
+          ? careCard('sleep live', ['sleep', 'moon'], '잠', h('span', { 'data-since': sleeping }, clock(Date.now() - sleeping)), '지금 자는 중', wake, h('span', { class: 'go' }, icon('sun'), '깼어요'))
+          : careCard('sleep', ['sleep', 'moon'], '잠', L.SLEEP?.end ? (ago(L.SLEEP.end) === '방금' ? '방금 깼어요' : `깬 지 ${ago(L.SLEEP.end).replace(' 전', '')}`) : '아직 없어요', `오늘 ${dur(t.sleep_min || 0)} 잤어요`,
+            oneTap('SLEEP', {}, '잠든 시간'), h('span', { class: 'go' }, icon('moon'), '잠들었어요')),
+        careCard('health', ['health', 'thermo'], '체온', t.max_temp ? `${t.max_temp.toFixed(1)}℃` : '안 쟀어요', t.max_temp ? tempMeaning(t.max_temp).text : '열이 나 보이면 재 주세요',
+          () => tempSheet(load), h('span', { class: 'go' }, icon('plus'), '재기'))),
+      h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, '말로 적기 →')),
+      h('div', { class: 'more-rec' },
+        mini(['health', 'pill'], '약', () => medSheet(load)),
+        mini(['food', 'bowl'], '이유식', () => foodSheet(load)),
+        mini(['feed', 'pump'], '유축', () => feedSheet('pump', load, redraw)),
+        mini(['grow', 'ruler'], '키·몸무게', () => growthSheet(load)),
+        mini(['grow', 'bath'], '목욕', oneTap('BATH', {}, '목욕')),
+        mini(['grow', 'note'], '메모', () => noteSheet(load))),
       h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('a', { href: '#logs' }, '지난 기록')),
-      timeline(logs.filter((l) => l.logged_at >= todayStart() || (l.category === 'SLEEP' && !l.end_at)), pending, load),
-      h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '일정 전체')),
-      upcoming(sm.upcoming || []),
+      timeline(shown, pending, load),
+      todays.length > shown.length ? h('button', { class: 'btn soft block', style: { marginTop: '8px' }, onclick: () => { showAll = true; redraw(); } }, `${todays.length - shown.length}개 더 보기`) : null,
+      (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '일정 전체')) : null,
+      (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
+      h('div', { class: 'sec-h' }, h('h3', null, '모아 보기')),
       h('div', { class: 'shortcuts' },
-        h('a', { href: '#growth' }, catIcon(['grow', 'ruler']), '키·몸무게'),
+        h('a', { href: '#growth' }, catIcon(['grow', 'ruler']), '키·몸무게 그래프'),
         h('a', { href: '#foods' }, catIcon(['food', 'bowl']), '이유식 첫 음식'),
-        h('a', { href: '#reports' }, catIcon(['health', 'doctor']), '병원에 보여줄 기록')),
+        h('a', { href: '#reports' }, catIcon(['health', 'doctor']), '병원 기록지')),
     );
   };
   await load();
@@ -49,53 +89,81 @@ export async function today(el) {
     if ((type === 'rt' && (m.type === 'log' || m.type === 'schedule')) || type === 'refresh') { clearTimeout(timer); timer = setTimeout(() => load().catch(() => {}), 400); }
   });
   const iv = setInterval(() => load().catch(() => {}), 120000);
-  return () => { off(); clearInterval(iv); clearTimeout(timer); };
+  const tick = setInterval(() => tickClocks(wrap), 1000);
+  return () => { off(); clearInterval(iv); clearInterval(tick); clearTimeout(timer); };
 }
 
-function tile(cat, k, v, s) { return h('div', { class: 'tile' }, h('div', { class: 'k' }, catIcon(cat), k), h('div', { class: 'v ell' }, v), h('div', { class: 's ell' }, s || '\u00a0')); }
+// ---- live clocks -------------------------------------------------------------------------------------
+function clock(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return hh ? `${hh}시간 ${mm}분` : `${p(mm)}:${p(ss)}`;
+}
+function tickClocks(root) {
+  root.querySelectorAll('[data-since]').forEach((e) => { e.textContent = clock(Date.now() - Number(e.dataset.since)); });
+  const bt = btGet();
+  if (bt) root.querySelectorAll('[data-bt]').forEach((e) => { e.textContent = clock(btSide(bt, e.dataset.bt)); });
+}
 
-// the greeting card: how old, and the one thing parents check most — when the last feed was
-function hero(b, sm, lastFeed) {
-  const sleeping = sm.sleeping_since;
+// ---- breastfeeding timer (kept on the phone so it survives closing the app) ---------------------------
+const btKey = () => 'bp_bt_' + S.baby?.id;
+function btGet() { try { return JSON.parse(localStorage.getItem(btKey()) || 'null'); } catch { return null; } }
+function btSet(v) { if (v) localStorage.setItem(btKey(), JSON.stringify(v)); else localStorage.removeItem(btKey()); }
+function btSide(bt, side) { if (side === 'T') return btSide(bt, 'L') + btSide(bt, 'R'); return (bt[side] || 0) + (bt.side === side ? Date.now() - bt.since : 0); }
+function btStart(side) {
+  const bt = btGet() || { L: 0, R: 0, started: Date.now() };
+  if (bt.side) bt[bt.side] = btSide(bt, bt.side);
+  bt.side = side; bt.since = Date.now();
+  btSet(bt);
+}
+
+function careCard(cls, ic, label, when, sub, onTap, action) {
+  return h('div', { class: 'care ' + cls, role: 'button', tabindex: 0, 'aria-label': `${label} 기록하기`, onclick: onTap, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(e); } } },
+    h('div', { class: 'hd' }, catIcon(ic), h('b', null, label)),
+    h('div', { class: 'when' }, when),
+    h('div', { class: 's' }, sub),
+    action);
+}
+function mini(ic, label, fn) { return h('button', { type: 'button', onclick: fn }, catIcon(ic), label); }
+
+// the greeting card: one status, what it means, and the one next step
+function hero(b, sm, reload, redraw, wake) {
   const age = b.age || {};
   const hi = age.days != null && age.days >= 0 ? `태어난 지 ${age.days + 1}일째` : (age.label || '');
-  return h('div', { class: 'hero' },
-    h('div', { class: 'hi' }, hi),
-    sleeping
-      ? (ago(sleeping).endsWith(' 전') ? h('div', { class: 'big' }, '꿈나라에 간 지', h('br'), ago(sleeping).replace(' 전', '') + '째') : h('div', { class: 'big' }, '이제 막', h('br'), '잠들었어요'))
-      : lastFeed
-        ? h('div', { class: 'big' }, '마지막 수유', h('br'), ago(lastFeed.at))
-        : h('div', { class: 'big' }, `${b.name}의 하루를`, h('br'), '시작해 볼까요?'),
-    h('div', { class: 'sub' }, sleeping ? '깨면 아래 ‘깼어요’를 눌러 주세요.' : lastFeed ? lastFeed.text : '아래 버튼을 한 번만 누르면 기록돼요.'),
-    h('div', { class: 'acts' },
-      h('a', { class: 'btn primary', href: '#chat' }, icon('ask'), '물어보기'),
-      h('a', { class: 'btn', href: '#calendar' }, icon('cal'), '일정')));
+  const lastFeed = sm.last?.FEEDING;
+  const every = sm.rhythm?.feed_every_min;
+  const bt = btGet();
+  const ask = h('a', { class: 'btn', href: '#chat' }, icon('ask'), '물어보기');
+  let big, sub, acts;
+  if (bt) {
+    const sideBtn = (s, l) => h('button', { class: 'btn' + (bt.side === s ? ' on' : ''), onclick: () => { btStart(s); redraw(); } }, l, ' ', h('span', { class: 'num', 'data-bt': s }, clock(btSide(bt, s))));
+    big = h('div', { class: 'big' }, '모유 먹는 중', h('br'), h('span', { 'data-bt': 'T' }, clock(btSide(bt, 'T'))));
+    sub = '바꿔 물리면 반대쪽을 눌러 주세요.';
+    acts = [sideBtn('L', '왼쪽'), sideBtn('R', '오른쪽'), h('button', { class: 'btn primary', onclick: () => breastFinish(reload, redraw) }, '다 먹었어요')];
+  } else if (sm.sleeping_since) {
+    big = h('div', { class: 'big' }, '꿈나라에 간 지', h('br'), h('span', { 'data-since': sm.sleeping_since }, clock(Date.now() - sm.sleeping_since)));
+    sub = Date.now() - sm.sleeping_since > 12 * 3600e3 ? '깬 기록을 깜빡하셨나요? ‘깼어요’를 누른 뒤 기록을 눌러 시간을 고칠 수 있어요.' : '깨면 ‘깼어요’를 눌러 주세요.';
+    acts = [h('button', { class: 'btn primary', onclick: wake }, icon('sun'), '깼어요'), ask];
+  } else if (lastFeed) {
+    const gap = (Date.now() - lastFeed.at) / 60000;
+    big = h('div', { class: 'big' }, '마지막 수유', h('br'), ago(lastFeed.at));
+    sub = every
+      ? (gap < every ? `보통 ${dur(every)}마다 먹어요. ${dur(every - gap)}쯤 뒤에 배고플 수 있어요.` : `보통 ${dur(every)}마다 먹었어요. 먹을 때가 됐을 수 있어요.`)
+      : lastFeed.text;
+    acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '수유 기록하기'), ask];
+  } else {
+    big = h('div', { class: 'big' }, `${b.name}의 하루를`, h('br'), '시작해 볼까요?');
+    sub = '먹인 뒤에 아래 ‘수유’를 한 번만 눌러 주세요.';
+    acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '첫 수유 기록하기'), ask];
+  }
+  return h('div', { class: 'hero' + (bt || sm.sleeping_since ? ' live' : '') }, h('div', { class: 'hi' }, hi), big, h('div', { class: 'sub' }, sub), h('div', { class: 'acts' }, ...acts));
 }
 
-function quickGrid(sm, reload) {
-  const sleeping = !!sm.sleeping_since;
-  const b = (ic, label, fn, cls = '') => h('button', { class: cls, onclick: fn }, catIcon(ic), label);
-  const oneTap = (category, value, label) => busy(async () => {
-    const r = await saveLog({ category, value });
-    if (r.offline) return reload().catch(() => {});
-    undoToast(`${label} 기록했어요`, r.log?.id, reload);
-    reload();
-  });
-  return h('div', { class: 'quick' },
-    b(['feed', 'bottle'], '분유', () => feedSheet('formula', reload)),
-    b(['feed', 'breast'], '모유', () => feedSheet('breast', reload)),
-    b(['diaper', 'drop'], '쉬', oneTap('DIAPER', { pee: true, poo: false }, '쉬')),
-    b(['diaper', 'poo'], '응가', () => diaperSheet(reload)),
-    sleeping
-      ? b(['sleep', 'sun'], '깼어요', busy(async () => { await api('/api/care', { body: { baby_id: S.baby.id, category: 'SLEEP', action: 'end' } }); toast('잘 잤어요! 잠 기록을 마쳤어요.'); reload(); }), 'live')
-      : b(['sleep', 'moon'], '잠들었어요', oneTap('SLEEP', {}, '잠든 시간')),
-    b(['health', 'thermo'], '체온', () => tempSheet(reload)),
-    b(['health', 'pill'], '약', () => medSheet(reload)),
-    b(['food', 'bowl'], '이유식', () => foodSheet(reload)),
-    b(['feed', 'pump'], '유축', () => feedSheet('pump', reload)),
-    b(['grow', 'ruler'], '키·몸무게', () => growthSheet(reload)),
-    b(['grow', 'bath'], '목욕', oneTap('BATH', {}, '목욕')),
-    b(['grow', 'note'], '메모', () => noteSheet(reload)));
+function tempMeaning(c) {
+  if (c >= 38) return { cls: 'red', text: '열이 있어요' };
+  if (c >= 37.5) return { cls: 'warn', text: '조금 높아요' };
+  if (c < 35.5) return { cls: 'warn', text: '낮아요 · 다시 재 보세요' };
+  return { cls: 'ok', text: '괜찮은 체온이에요' };
 }
 
 function undoToast(msg, id, reload) {
@@ -104,30 +172,50 @@ function undoToast(msg, id, reload) {
   setTimeout(() => t.remove(), 4500);
 }
 
-// time picker shared by sheets: "지금" or minutes ago or explicit time
+// "언제": 지금 is already chosen; the clock only appears when you pick 직접
 function timePicker() {
   const st = { at: Date.now() };
-  const inp = h('input', { type: 'time', value: hm24(st.at), style: { width: '150px' } });
+  const inp = h('input', { type: 'time', value: hm24(st.at), style: { width: '150px', display: 'none', marginTop: '8px' }, 'aria-label': '시각' });
   inp.onchange = () => { const [hh, mm] = inp.value.split(':'); let t = kstMs(kstDate(), `${hh}:${mm}`); if (t > Date.now() + 60000) t -= 86400e3; st.at = t; };
-  const set = (m) => { st.at = Date.now() - m * 60000; inp.value = hm24(st.at); };
-  st.el = h('div', { class: 'field' }, h('span', { style: { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '4px' } }, '언제'),
-    h('div', { class: 'row wrap' }, inp, h('div', { class: 'steppers', style: { marginTop: 0 } }, ...[[0, '지금'], [10, '10분 전'], [30, '30분 전'], [60, '1시간 전']].map(([m, l]) => h('button', { type: 'button', onclick: () => set(m) }, l)))));
+  const chips = h('div', { class: 'filters', style: { paddingBottom: 0 } });
+  let cur = 0;
+  const draw = () => clear(chips).append(...[[0, '지금'], [10, '10분 전'], [30, '30분 전'], [60, '1시간 전'], [-1, '직접']].map(([m, l]) =>
+    h('button', { type: 'button', class: cur === m ? 'on' : '', onclick: () => {
+      cur = m;
+      if (m >= 0) { st.at = Date.now() - m * 60000; inp.value = hm24(st.at); inp.style.display = 'none'; } else { inp.style.display = 'block'; inp.focus(); }
+      draw();
+    } }, l)));
+  draw();
+  st.el = h('div', { class: 'field', style: { marginTop: '14px' } }, h('span', null, '언제'), chips, inp);
   return st;
 }
 
-function amountPicker(initial, step, presets, unit, max) {
-  const st = { v: initial };
+// big value with − / + on either side (thumb-sized), a slider, and the usual amounts as chips
+function amountPicker(initial, step, presets, unit, max, opt = {}) {
+  const min = opt.min ?? 0;
+  const dp = String(step).includes('.') ? String(step).split('.')[1].length : 0;
+  const fix = (v) => Number(Math.min(max, Math.max(min, v)).toFixed(dp));
+  const st = { v: fix(initial) };
   const big = h('div', { class: 'bigval' });
-  const range = h('input', { type: 'range', min: 0, max, step, value: initial });
-  const upd = () => { big.textContent = `${st.v}${unit}`; range.value = st.v; };
-  range.oninput = () => { st.v = Number(range.value); upd(); };
-  upd();
-  st.el = h('div', null, big, range, h('div', { class: 'steppers' },
-    h('button', { type: 'button', onclick: () => { st.v = Math.max(0, st.v - step); upd(); } }, `−${step}`),
-    h('button', { type: 'button', onclick: () => { st.v = Math.min(max, st.v + step); upd(); } }, `+${step}`),
-    ...presets.map((p) => h('button', { type: 'button', onclick: () => { st.v = p; upd(); } }, `${p}${unit}`))));
+  const note = h('div', { class: 'meaning' });
+  const range = h('input', { type: 'range', min, max, step, value: st.v, 'aria-label': opt.label || '양' });
+  const upd = () => { big.textContent = `${st.v.toFixed(dp)}${unit}`; range.value = st.v; if (opt.meaning) { const m = opt.meaning(st.v); note.className = 'meaning ' + m.cls; note.textContent = m.text; } opt.onChange?.(st.v); };
+  range.oninput = () => { st.v = fix(Number(range.value)); upd(); };
+  st.el = h('div', null,
+    h('div', { class: 'amount' },
+      h('button', { type: 'button', class: 'pm', 'aria-label': `${step}${unit} 줄이기`, onclick: () => { st.v = fix(st.v - step); upd(); } }, '−'),
+      big,
+      h('button', { type: 'button', class: 'pm', 'aria-label': `${step}${unit} 늘리기`, onclick: () => { st.v = fix(st.v + step); upd(); } }, '+')),
+    opt.meaning ? note : null,
+    range,
+    h('div', { class: 'steppers center' }, ...presets.map((p) => h('button', { type: 'button', onclick: () => { st.v = fix(p); upd(); } }, `${p}${unit}`))));
+  st.refresh = upd;
+  setTimeout(upd);
   return st;
 }
+
+// a primary button whose words say exactly what will happen ("120ml 기록하기")
+function cta(label, fn) { const b = h('button', { class: 'btn primary', onclick: busy(fn) }, label); return { el: h('div', { class: 'actions' }, b), set: (t) => { b.textContent = t; } }; }
 
 async function submitLog(close, reload, category, value, at, extra = {}) {
   const r = await saveLog({ category, value, logged_at: at, ...extra });
@@ -151,91 +239,166 @@ function lastValue(cat, key, fallback) {
 }
 function remember(cat, obj) { localStorage.setItem('bp_last_' + cat, JSON.stringify(obj)); }
 
-function feedSheet(kind, reload) {
-  const tp = timePicker();
-  if (kind === 'pump') {
-    const am = amountPicker(lastValue('PUMP', 'ml', 100), 10, [60, 100, 150, 200], 'ml', 400);
-    return sheet('유축', (close) => h('div', null, am.el, tp.el, h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => { remember('PUMP', { ml: am.v }); await submitLog(close, reload, 'PUMP', { ml: am.v }, tp.at); }) }, '저장'))));
-  }
-  if (kind === 'formula') {
-    const am = amountPicker(lastValue('FEED', 'ml', 120), 10, [60, 90, 120, 150, 180], 'ml', 400);
-    const st = { k: 'formula' };
-    return sheet('분유 먹이기', (close) => h('div', null,
-      seg([['formula', '분유'], ['breast_bottle', '유축 모유']], 'formula', (v) => (st.k = v)),
-      am.el, tp.el,
-      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => { if (!am.v) throw new Error('양을 입력해 주세요.'); remember('FEED', { ml: am.v }); await submitLog(close, reload, 'FEEDING', { kind: st.k, ml: am.v }, tp.at); }) }, '저장'))));
-  }
-  const L = amountPicker(lastValue('BREAST', 'l', 10), 1, [5, 10, 15], '분', 60);
-  const Rr = amountPicker(lastValue('BREAST', 'r', 10), 1, [5, 10, 15], '분', 60);
-  return sheet('모유 먹이기', (close) => h('div', null,
-    h('div', { class: 'grid2' }, h('div', null, h('b', null, '왼쪽'), L.el), h('div', null, h('b', null, '오른쪽'), Rr.el)),
-    tp.el,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
-      if (!L.v && !Rr.v) throw new Error('수유 시간을 입력해 주세요.');
-      remember('BREAST', { l: L.v, r: Rr.v });
-      await submitLog(close, reload, 'FEEDING', { kind: 'breast', left_min: L.v || null, right_min: Rr.v || null }, tp.at);
-    }) }, '저장'))));
+// 수유: one sheet, three tabs; opens on whatever you fed last time
+function feedSheet(kind, reload, redraw) {
+  const k0 = kind || lastValue('FEEDKIND', 'k', 'formula');
+  const box = h('div');
+  return sheet(kind === 'pump' ? '유축' : '수유', (close) => {
+    const draw = (k) => {
+      if (k !== 'pump') remember('FEEDKIND', { k });
+      clear(box).append(k === 'breast' ? breastBody(close, reload, redraw) : mlBody(k, close, reload));
+    };
+    draw(k0);
+    return h('div', null, kind === 'pump' ? null : seg([['formula', '분유'], ['breast', '모유'], ['pump', '유축']], k0, draw), box);
+  });
 }
 
-function diaperSheet(reload) {
-  const st = { pee: false, poo: true, color: '노란색', texture: '보통' };
+function mlBody(k, close, reload) {
+  const pump = k === 'pump';
+  const go = cta('', async () => {
+    if (!am.v) throw new Error('양을 골라 주세요.');
+    remember(pump ? 'PUMP' : 'FEED', { ml: am.v });
+    await submitLog(close, reload, pump ? 'PUMP' : 'FEEDING', pump ? { ml: am.v } : { kind: st.k, ml: am.v }, tp.at);
+  });
+  const st = { k: 'formula' };
+  const am = amountPicker(lastValue(pump ? 'PUMP' : 'FEED', 'ml', pump ? 100 : 120), 10, pump ? [60, 100, 150, 200] : [60, 90, 120, 150, 180], 'ml', 400,
+    { label: pump ? '유축한 양' : '먹은 양', onChange: (v) => go.set(`${v}ml ${pump ? '유축' : '수유'} 기록하기`) });
   const tp = timePicker();
-  const colors = ['노란색', '황록색', '초록색', '갈색', '검은색', '흰색·회색', '빨간색(피)'];
-  const colorSeg = h('div', { class: 'filters' });
-  const drawColors = () => { clear(colorSeg).append(...colors.map((c) => h('button', { type: 'button', class: st.color === c ? 'on' : '', onclick: () => { st.color = c; drawColors(); } }, c))); };
-  drawColors();
+  return h('div', { style: { marginTop: '12px' } },
+    pump ? null : h('div', { class: 'field', style: { marginBottom: '6px' } }, h('span', null, '젖병에 담은 것'),
+      seg([['formula', '분유'], ['breast_bottle', '유축한 모유']], 'formula', (v) => (st.k = v))),
+    am.el, tp.el, go.el);
+}
+
+// 모유: start a side and go — the timer keeps running on the 오늘 screen
+function breastBody(close, reload, redraw) {
+  const start = (s) => () => { btStart(s); close(); toast(`${s === 'L' ? '왼쪽' : '오른쪽'}부터 시작했어요. 다 먹으면 ‘다 먹었어요’를 눌러 주세요.`); redraw(); };
+  const manual = h('div');
+  const showManual = () => {
+    const L = amountPicker(lastValue('BREAST', 'l', 10), 1, [5, 10, 15], '분', 60, { label: '왼쪽' });
+    const R = amountPicker(lastValue('BREAST', 'r', 10), 1, [5, 10, 15], '분', 60, { label: '오른쪽' });
+    const tp = timePicker();
+    clear(manual).append(h('div', { class: 'grid2' }, h('div', null, h('b', null, '왼쪽'), L.el), h('div', null, h('b', null, '오른쪽'), R.el)), tp.el,
+      cta('모유 수유 기록하기', async () => {
+        if (!L.v && !R.v) throw new Error('수유 시간을 골라 주세요.');
+        remember('BREAST', { l: L.v, r: R.v });
+        await submitLog(close, reload, 'FEEDING', { kind: 'breast', left_min: L.v || null, right_min: R.v || null }, tp.at);
+      }).el);
+  };
+  return h('div', { style: { marginTop: '14px' } },
+    h('p', { class: 'ink2 center', style: { margin: '0 0 10px' } }, '먹이기 시작할 때 누르면 시간을 대신 재 드려요.'),
+    h('div', { class: 'choice' },
+      h('button', { type: 'button', onclick: start('L') }, catIcon(['feed', 'breast']), '왼쪽부터'),
+      h('button', { type: 'button', onclick: start('R') }, catIcon(['feed', 'breast']), '오른쪽부터')),
+    h('p', { class: 'center', style: { marginTop: '14px' } }, h('button', { class: 'linkbtn', onclick: showManual }, '이미 먹였어요 · 시간 직접 넣기')),
+    manual);
+}
+
+function breastFinish(reload, redraw) {
+  const bt = btGet(); if (!bt) return;
+  const mins = (s) => { const ms = btSide(bt, s); return ms ? Math.max(1, Math.round(ms / 60000)) : 0; };
+  sheet('모유 수유 마치기', (close) => {
+    const go = cta('', async () => {
+      if (!L.v && !R.v) throw new Error('수유 시간을 골라 주세요.');
+      remember('BREAST', { l: L.v, r: R.v });
+      await submitLog(close, reload, 'FEEDING', { kind: 'breast', left_min: L.v || null, right_min: R.v || null }, bt.started);
+      btSet(null);
+    });
+    const label = () => go.set(`${(L?.v || 0) + (R?.v || 0)}분 기록하기`);
+    const L = amountPicker(mins('L'), 1, [], '분', 120, { label: '왼쪽', onChange: () => L && R && label() });
+    const R = amountPicker(mins('R'), 1, [], '분', 120, { label: '오른쪽', onChange: () => L && R && label() });
+    return h('div', null,
+      h('p', { class: 'ink2 center', style: { marginTop: 0 } }, `${hm(bt.started)}에 시작했어요. 잰 시간이 맞는지 확인해 주세요.`),
+      h('div', { class: 'grid2' }, h('div', null, h('b', null, '왼쪽'), L.el), h('div', null, h('b', null, '오른쪽'), R.el)),
+      go.el,
+      h('p', { class: 'center', style: { marginTop: '10px' } }, h('button', { class: 'linkbtn', style: { color: 'var(--ink-3)' }, onclick: () => { btSet(null); close(); toast('타이머를 껐어요. 기록은 남기지 않았어요.'); redraw(); } }, '기록하지 않고 끄기')));
+  });
+}
+
+// 기저귀: pick 쉬 / 응가 / 둘 다; colour is a row of swatches; the rest is optional
+function diaperSheet(reload, mode = 'poo') {
+  const st = { mode, color: '노란색', texture: '보통' };
+  const tp = timePicker();
+  const SW = [['노란색', '#f4c430'], ['황록색', '#b5b832'], ['초록색', '#5f8f3a'], ['갈색', '#8a5a2b'], ['검은색', '#2a2522'], ['흰색·회색', '#e8e4dc'], ['빨간색(피)', '#c8312a']];
+  const sw = h('div', { class: 'swatches' });
+  const drawSw = () => clear(sw).append(...SW.map(([n, c]) => h('button', { type: 'button', class: st.color === n ? 'on' : '', onclick: () => { st.color = n; drawSw(); } }, h('i', { style: { background: c } }), n.replace('(피)', ''))));
+  drawSw();
   const photo = { id: null };
   const photoBtn = h('button', { class: 'btn small', type: 'button', onclick: busy(async () => {
     const { pickFile, uploadImage } = await import('./core.js');
     const f = await pickFile('image/*', 'environment'); if (!f) return;
-    const r = await uploadImage(f); photo.id = r.id; photoBtn.textContent = '사진 첨부됨 ✓';
-  }) }, '사진 첨부 (진료 시 보여 주기)');
-  return sheet('응가 기록', (close) => h('div', null,
-    seg([['poo', '응가만'], ['both', '응가+쉬']], 'poo', (v) => { st.pee = v === 'both'; }),
-    h('div', { class: 'field', style: { marginTop: '12px' } }, h('span', { style: { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '4px' } }, '색'), colorSeg),
-    h('div', { style: { marginBottom: '12px' } }, seg([['묽음', '묽음'], ['보통', '보통'], ['단단함', '단단함']], '보통', (v) => (st.texture = v))),
-    photoBtn, tp.el,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => { await submitLog(close, reload, 'DIAPER', { pee: st.pee, poo: true, color: st.color, texture: st.texture }, tp.at, photo.id ? { image_id: photo.id, source: 'PHOTO' } : {}); }) }, '저장'))));
+    const r = await uploadImage(f); photo.id = r.id; photoBtn.textContent = '사진 붙였어요 ✓';
+  }) }, icon('cam'), '사진 붙이기');
+  const pooBox = h('div', null,
+    h('div', { class: 'field', style: { marginTop: '14px' } }, h('span', null, '응가 색'), sw),
+    h('details', { class: 'opt' }, h('summary', null, '더 적기 (안 해도 돼요)'),
+      h('div', { style: { margin: '10px 0' } }, seg([['묽음', '묽어요'], ['보통', '보통'], ['단단함', '단단해요']], '보통', (v) => (st.texture = v))),
+      photoBtn, h('small', { class: 'muted', style: { display: 'block', marginTop: '6px' } }, '병원에서 보여 주기 좋아요.')));
+  const LBL = { pee: '쉬 기록하기', poo: '응가 기록하기', both: '쉬·응가 기록하기' };
+  const go = cta(LBL[mode], async () => {
+    const poo = st.mode !== 'pee';
+    await submitLog(close_, reload, 'DIAPER', poo ? { pee: st.mode === 'both', poo: true, color: st.color, texture: st.texture } : { pee: true, poo: false }, tp.at, poo && photo.id ? { image_id: photo.id, source: 'PHOTO' } : {});
+  });
+  const choice = h('div', { class: 'choice three' });
+  const drawChoice = () => {
+    clear(choice).append(...[['pee', '쉬', 'drop'], ['poo', '응가', 'poo'], ['both', '둘 다', 'diaper']].map(([k, l, ic]) =>
+      h('button', { type: 'button', class: st.mode === k ? 'on' : '', 'aria-pressed': String(st.mode === k), onclick: () => { st.mode = k; drawChoice(); pooBox.style.display = k === 'pee' ? 'none' : ''; go.set(LBL[k]); } }, catIcon(['diaper', ic]), l)));
+  };
+  drawChoice();
+  pooBox.style.display = mode === 'pee' ? 'none' : '';
+  let close_;
+  return sheet('기저귀', (close) => { close_ = close; return h('div', null, choice, pooBox, tp.el, go.el); });
 }
 
 function tempSheet(reload) {
-  const am = amountPicker(lastValue('TEMP', 'c', 36.8), 0.1, [36.5, 37.5, 38.0, 38.5], '℃', 42);
-  am.el.querySelector('input[type=range]').min = 35;
-  const st = { site: '귀' };
+  const st = { site: lastValue('TEMP', 'site', '귀') };
   const tp = timePicker();
-  const fix = (v) => Math.round(v * 10) / 10;
-  return sheet('체온', (close) => h('div', null, am.el, h('div', { style: { margin: '10px 0' } }, seg([['귀', '귀'], ['겨드랑이', '겨드랑이'], ['이마', '이마'], ['항문', '항문']], '귀', (v) => (st.site = v))), tp.el,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => { const c = fix(am.v); remember('TEMP', { c }); await submitLog(close, reload, 'TEMP', { c, site: st.site }, tp.at); }) }, '저장'))));
+  let go;
+  const am = amountPicker(lastValue('TEMP', 'c', 36.8), 0.1, [36.5, 37.0, 37.5, 38.0], '℃', 42, { min: 34, label: '체온', meaning: tempMeaning, onChange: (v) => go?.set(`${v.toFixed(1)}℃ 기록하기`) });
+  return sheet('체온', (close) => {
+    go = cta('체온 기록하기', async () => { remember('TEMP', { c: am.v, site: st.site }); await submitLog(close, reload, 'TEMP', { c: am.v, site: st.site }, tp.at); });
+    return h('div', null, am.el,
+      h('div', { class: 'field', style: { marginTop: '14px' } }, h('span', null, '어디서 쟀나요'), seg([['귀', '귀'], ['겨드랑이', '겨드랑이'], ['이마', '이마'], ['항문', '엉덩이']], st.site, (v) => (st.site = v))),
+      tp.el, go.el);
+  });
 }
 
 function medSheet(reload) {
   const name = h('input', { type: 'text', placeholder: '예: 해열제(아세트아미노펜)', value: lastValue('MED', 'name', ''), list: 'medlist' });
-  const dose = h('input', { type: 'number', step: '0.5', inputmode: 'decimal', placeholder: '용량', value: lastValue('MED', 'dose', '') });
+  const dose = h('input', { type: 'number', step: '0.5', inputmode: 'decimal', placeholder: '얼마나', value: lastValue('MED', 'dose', '') });
   const unit = h('select', null, ...['ml', 'mg', '포', '정', '방울'].map((u) => h('option', { value: u, selected: lastValue('MED', 'unit', 'ml') === u || null }, u)));
   const tp = timePicker();
+  const quick = h('div', { class: 'filters' }, ...['해열제(아세트아미노펜)', '해열제(이부프로펜)', '정장제', '비타민D'].map((x) => h('button', { type: 'button', onclick: () => { name.value = x; } }, x.replace('해열제', '해열제 ').replace('(', '· ').replace(')', ''))));
   return sheet('약 먹이기', (close) => h('div', null,
     h('datalist', { id: 'medlist' }, ...['해열제(아세트아미노펜)', '해열제(이부프로펜)', '해열제(덱시부프로펜)', '정장제', '항생제', '기침·가래약', '콧물약', '비타민D'].map((x) => h('option', { value: x }))),
-    field('약 이름', name), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('용량', dose)), h('div', { style: { width: '110px' } }, field('단위', unit))),
-    h('p', { class: 'muted', style: { fontSize: '13px' } }, '용량은 처방전·약 설명서·약사 안내를 따라 주세요. 해열제는 종류별로 투약 간격이 달라요.'),
+    quick,
+    field('약 이름', name), h('div', { class: 'row' }, h('div', { class: 'grow' }, field('먹인 양', dose)), h('div', { style: { width: '110px' } }, field('단위', unit))),
+    h('p', { class: 'muted', style: { fontSize: '13px' } }, '양은 처방전·약 설명서·약사 안내를 따라 주세요. 해열제는 종류마다 먹이는 간격이 달라요.'),
     tp.el,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
+    cta('약 기록하기', async () => {
       const v = { name: name.value.trim(), dose: dose.value ? Number(dose.value) : null, unit: unit.value };
+      if (!v.name) throw new Error('약 이름을 적어 주세요.');
       remember('MED', v); await submitLog(close, reload, 'MED', v, tp.at);
-    }) }, '저장'))));
+    }).el));
 }
 
 function foodSheet(reload) {
   const menu = h('input', { type: 'text', placeholder: '예: 소고기 애호박 미음' });
-  const ings = h('input', { type: 'text', placeholder: '새로 먹인 재료 (쉼표로 구분, 예: 애호박)' });
-  const amount = h('input', { type: 'number', inputmode: 'numeric', placeholder: '먹은 양 (g)' });
-  const reaction = h('input', { type: 'text', placeholder: '이상 반응이 있었다면 (예: 입 주변 발진)' });
+  const ings = h('input', { type: 'text', placeholder: '예: 애호박, 소고기' });
+  const st = { amount: lastValue('FOOD', 'g', 0) };
+  const amt = amountPicker(st.amount, 10, [30, 50, 80, 100], 'g', 300, { label: '먹은 양' });
+  const reaction = h('input', { type: 'text', placeholder: '예: 입 주변이 빨개졌어요' });
   const tp = timePicker();
-  return sheet('이유식', (close) => h('div', null, field('메뉴', menu), field('재료', ings, '처음 먹는 재료는 3일 동안 반응을 지켜보도록 알려 드려요.'), field('먹은 양', amount), field('반응', reaction), tp.el,
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
-      const v = { menu: menu.value.trim() || null, amount: amount.value ? Number(amount.value) : null, unit: 'g', ingredients: ings.value.split(/[,、]/).map((x) => x.trim()).filter(Boolean), reaction: reaction.value.trim() || null };
-      if (!v.menu && !v.ingredients.length) throw new Error('메뉴나 재료를 입력해 주세요.');
+  return sheet('이유식', (close) => h('div', null, field('메뉴', menu), field('처음 먹인 재료', ings, '처음 먹는 재료는 3일 동안 반응을 지켜보도록 알려 드려요.'),
+    h('div', { class: 'field' }, h('span', null, '먹은 양'), amt.el),
+    h('details', { class: 'opt' }, h('summary', null, '이상한 반응이 있었나요?'), h('div', { style: { marginTop: '8px' } }, reaction)),
+    tp.el,
+    cta('이유식 기록하기', async () => {
+      const v = { menu: menu.value.trim() || null, amount: amt.v || null, unit: 'g', ingredients: ings.value.split(/[,、]/).map((x) => x.trim()).filter(Boolean), reaction: reaction.value.trim() || null };
+      if (!v.menu && !v.ingredients.length) throw new Error('메뉴나 재료를 적어 주세요.');
+      remember('FOOD', { g: amt.v });
       await submitLog(close, reload, 'BABY_FOOD', v, tp.at);
-    }) }, '저장'))));
+    }).el), { focus: true });
 }
 
 function growthSheet(reload) {
@@ -243,23 +406,25 @@ function growthSheet(reload) {
   const ht = h('input', { type: 'number', step: '0.1', inputmode: 'decimal', placeholder: '예: 62.5' });
   const hc = h('input', { type: 'number', step: '0.1', inputmode: 'decimal', placeholder: '예: 40.1' });
   const date = h('input', { type: 'date', value: kstDate(), max: kstDate() });
-  return sheet('키·몸무게', (close) => h('div', null, h('div', { class: 'grid3' }, field('체중 kg', w), field('키 cm', ht), field('머리둘레 cm', hc)), field('측정일', date),
-    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
+  return sheet('키·몸무게', (close) => h('div', null,
+    h('p', { class: 'muted', style: { marginTop: 0, fontSize: '13px' } }, '잰 것만 적어도 돼요.'),
+    h('div', { class: 'grid3' }, field('몸무게 kg', w), field('키 cm', ht), field('머리둘레 cm', hc)), field('잰 날', date),
+    cta('키·몸무게 저장하기', async () => {
       const v = { weight_kg: w.value ? Number(w.value) : null, height_cm: ht.value ? Number(ht.value) : null, head_cm: hc.value ? Number(hc.value) : null };
-      if (!v.weight_kg && !v.height_cm && !v.head_cm) throw new Error('하나 이상 입력해 주세요.');
+      if (!v.weight_kg && !v.height_cm && !v.head_cm) throw new Error('하나 이상 적어 주세요.');
       const at = date.value === kstDate() ? Date.now() : kstMs(date.value, '12:00');
       await submitLog(close, reload, 'GROWTH', v, at);
-    }) }, '저장'))));
+    }).el));
 }
 
 function noteSheet(reload) {
   const t = h('textarea', { placeholder: '예: 오늘 처음 뒤집기 성공!', maxlength: 300 });
   const tp = timePicker();
-  return sheet('메모', (close) => h('div', null, t, tp.el, h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => { if (!t.value.trim()) throw new Error('내용을 입력해 주세요.'); await submitLog(close, reload, 'NOTE', { text: t.value.trim() }, tp.at); }) }, '저장'))));
+  return sheet('메모', (close) => h('div', null, t, tp.el, cta('메모 남기기', async () => { if (!t.value.trim()) throw new Error('내용을 적어 주세요.'); await submitLog(close, reload, 'NOTE', { text: t.value.trim() }, tp.at); }).el), { focus: true });
 }
 
 export function timeline(logs, pending, reload, withDate = false) {
-  if (!logs.length && !pending?.length) return h('div', { class: 'timeline' }, h('div', { class: 'empty' }, catIcon(['feed', 'heart']), '아직 기록이 없어요.', h('br'), '위 버튼을 누르거나 ‘물어보기’에서 말로 적어 보세요.'));
+  if (!logs.length && !pending?.length) return h('div', { class: 'timeline' }, h('div', { class: 'empty' }, catIcon(['feed', 'heart']), '아직 오늘 기록이 없어요.', h('br'), '위 카드를 한 번 누르면 바로 기록돼요.'));
   return h('div', { class: 'timeline' },
     ...(pending || []).map((p) => h('div', { class: 'tl-item' }, h('span', { class: 't' }, hm(p.logged_at)), catIcon(p.category),
       h('span', { class: 'x' }, CAT_LABEL[p.category] || p.category, h('div', { class: 'who' }, '폰에 잠시 보관 중 · 인터넷이 되면 저장돼요')))),
@@ -296,7 +461,7 @@ function editLog(l, reload) {
         if (end && end.value) body.end_at = toMs(end.value);
         await api('/api/care/' + l.id, { method: 'PATCH', body });
         close(); toast('수정했어요.'); reload();
-      }) }, '저장'))));
+      }) }, '고친 내용 저장하기'))));
 }
 
 function upcoming(list) {

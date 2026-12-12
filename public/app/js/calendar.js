@@ -11,12 +11,18 @@ export async function calendar(el) {
   const calBox = h('div', { class: 'cal' });
   const listBox = h('div');
   const supBox = h('div');
+  const nextBox = h('div', { style: { marginBottom: '14px' } });
   const load = async () => {
     const r = await api(`/api/schedules?baby_id=${S.baby.id}`);
     st.all = (r.schedules || []).sort((a, b) => a.start_at - b.start_at);
     draw();
   };
-  const draw = () => { drawCal(); drawList(); };
+  const draw = () => { drawNext(); drawCal(); drawList(); };
+  // the one thing to take care of first, above the month grid
+  function drawNext() {
+    const first = st.all.find((s) => !s.is_completed && s.overdue) || st.all.find((s) => !s.is_completed && s.start_at >= kstMs(now));
+    clear(nextBox).append(first ? [h('div', { class: 'sec-h', style: { marginTop: '4px' } }, h('h3', null, '가장 먼저 챙길 일')), h('div', { class: 'list' }, row(first, load))] : null);
+  }
   const dayOf = (s) => kstDate(s.start_at);
 
   function drawCal() {
@@ -84,7 +90,7 @@ export async function calendar(el) {
       }) }, '📷 안내문으로 등록'),
       g ? h('button', { class: 'btn small', onclick: busy(async () => { const r = await api('/api/google/calendar/sync', { body: {} }); toast(`구글 캘린더와 맞췄어요 (보냄 ${r.pushed || 0}, 받음 ${r.pulled || 0}${r.remaining ? `, 남은 ${r.remaining}건은 다시 눌러 주세요` : ''}).`); load(); }) }, '구글 캘린더와 맞추기')
         : h('a', { class: 'btn small', href: '#more/google' }, '구글 캘린더 연결')),
-    calBox, listBox, supBox);
+    nextBox, calBox, listBox, supBox);
   await Promise.all([load(), loadSupplies()]);
   const off = on((type, m) => { if (type === 'rt' && m.type === 'schedule') load().catch(() => {}); });
   return off;
