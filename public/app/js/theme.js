@@ -14,7 +14,7 @@
     var night = isNight(mode());
     document.documentElement.setAttribute('data-theme', night ? 'night' : 'day');
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', night ? '#000000' : '#f3faf6');
+    if (meta) meta.setAttribute('content', night ? '#000000' : '#f5f2ec');
   }
   window.bpTheme = {
     mode: mode,

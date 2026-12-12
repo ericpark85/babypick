@@ -46,6 +46,7 @@ export async function today(el) {
         h('b', null, `오늘 최고 체온 ${t.max_temp.toFixed(1)}℃`), h('br'),
         (b.age?.days ?? 999) < 100 ? '생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. ' : '처지거나 잘 먹지 않으면 진료를 받아 보세요. ',
         h('a', { href: '#local?filter=night&emergency=1' }, '야간·응급 소아과 보기'), ' · ', h('a', { href: 'tel:119' }, '119')) : null,
+      rings(sm, load, redraw),
       hero(b, sm, load, redraw, wake),
       h('div', { class: 'cards' },
         btGet()
@@ -127,9 +128,76 @@ function careCard(cls, ic, label, when, sub, onTap, action) {
 function mini(ic, label, fn) { return h('button', { type: 'button', onclick: fn }, catIcon(ic), label); }
 
 // the greeting card: one status, what it means, and the one next step
+// ── score rings ─────────────────────────────────────────────────────────────
+// Three numbers at the top, each drawn against this baby's own usual: the average of the
+// last six days that have any record. No age norms, no grades — "평소" is the baby itself.
+const METRIC = {
+  feed: { label: '수유', unit: '번', get: (d) => d.feeds || 0, fmt: (v) => `${Math.round(v)}`, long: (v) => `${Math.round(v)}번` },
+  sleep: { label: '잠', unit: '시간', get: (d) => d.sleep_min || 0, fmt: (v) => (v / 60).toFixed(v >= 600 ? 0 : 1), long: (v) => dur(v) },
+  diaper: { label: '기저귀', unit: '번', get: (d) => (d.pee || 0) + (d.poo || 0), fmt: (v) => `${Math.round(v)}`, long: (v) => `${Math.round(v)}번` },
+};
+const hasAny = (d) => (d.feeds || 0) + (d.pee || 0) + (d.poo || 0) + (d.sleep_min || 0) > 0;
+function usual(week, key) {
+  const past = (week || []).slice(0, 6).filter(hasAny);
+  if (past.length < 2) return null;
+  return past.reduce((a, d) => a + METRIC[key].get(d), 0) / past.length;
+}
+function dial(cls, frac, inner) {
+  const C = 2 * Math.PI * 32;
+  const off = C * (1 - Math.max(0, Math.min(1, frac)));
+  const el = h('span', { class: 'dial' });
+  el.innerHTML = `<svg viewBox="0 0 76 76" aria-hidden="true"><circle class="trk" cx="38" cy="38" r="32"/><circle class="val" cx="38" cy="38" r="32" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}"/></svg>`;
+  el.append(inner);
+  requestAnimationFrame(() => requestAnimationFrame(() => { const v = el.querySelector('.val'); if (v) v.style.strokeDashoffset = off.toFixed(1); }));
+  return el;
+}
+function rings(sm, reload, redraw) {
+  const t = sm.today || {};
+  return h('div', { class: 'rings' }, ...Object.keys(METRIC).map((k) => {
+    const m = METRIC[k], v = m.get(t), u = usual(sm.week, k);
+    return h('button', { type: 'button', class: 'ring ' + k, 'aria-label': `${m.label} 오늘 ${m.long(v)}${u ? `, 평소 ${m.long(u)}` : ''}. 자세히 보기`, onclick: () => vitalSheet(k, sm, reload, redraw) },
+      dial(k, u ? v / u : 0, h('span', { class: 'n' }, m.fmt(v), h('small', null, m.unit))),
+      h('span', { class: 'lb' }, m.label),
+      h('span', { class: 'bs' }, u ? `평소 ${m.fmt(u)}${m.unit}` : '평소 값 모으는 중'));
+  }));
+}
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const dayLabel = (iso) => { const [y, mo, d] = iso.split('-').map(Number); const wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay(); return `${mo}/${d} ${WD[wd]}`; };
+function vitalSheet(k, sm, reload, redraw) {
+  const m = METRIC[k], week = sm.week || [], t = sm.today || {}, u = usual(week, k);
+  const y = week[5] || {};
+  const max = Math.max(1, u || 0, ...week.map(m.get)) * 1.1;
+  const note = !u ? '이틀 이상 기록이 쌓이면 평소 값과 비교해 드려요.'
+    : (() => { const yv = m.get(y); if (!hasAny(y)) return `평소 하루 ${m.long(u)}쯤이에요.`;
+      const r = yv / u; return `어제는 ${m.long(yv)}로 ${r > 1.2 ? '평소보다 많았어요' : r < 0.8 ? '평소보다 적었어요' : '평소와 비슷했어요'}. 하루하루 달라도 괜찮아요.`; })();
+  const rows = week.map((d, i) => {
+    const v = m.get(d), today = i === week.length - 1;
+    return h('div', { class: 'day-row' + (today ? ' today' : '') },
+      h('span', { class: 'd' }, today ? '오늘' : dayLabel(d.date)),
+      h('span', { class: 'bar' }, h('i', { style: { width: `${(v / max) * 100}%` } }), u ? h('em', { style: { left: `${(u / max) * 100}%` } }) : null),
+      h('span', { class: 'v' }, m.fmt(v) + (k === 'sleep' ? 'h' : '')));
+  }).reverse();
+  const L = sm.last || {};
+  const parts = {
+    feed: [['먹은 양', t.feed_ml ? `${t.feed_ml}ml` : '—', '분유·유축 합계'], ['모유', t.breast_min ? dur(t.breast_min) : '—', '먹인 시간 합계'],
+      ['먹는 간격', sm.rhythm?.feed_every_min ? `${dur(sm.rhythm.feed_every_min)}마다` : '—', '최근 기록으로 계산'], ['마지막 수유', L.FEEDING ? ago(L.FEEDING.at) : '—', L.FEEDING?.text || '']],
+    sleep: [['오늘 잔 시간', t.sleep_min ? dur(t.sleep_min) : '—', '자정부터 지금까지'], ['지금', sm.sleeping_since ? `자는 중 · ${dur((Date.now() - sm.sleeping_since) / 60000)}` : '깨어 있어요', ''],
+      ['어제', y.sleep_min ? dur(y.sleep_min) : '—', '']],
+    diaper: [['쉬', `${t.pee || 0}번`, '오늘'], ['응가', `${t.poo || 0}번`, '오늘'], ['마지막 기저귀', L.DIAPER ? ago(L.DIAPER.at) : '—', L.DIAPER?.text || '']],
+  }[k];
+  const go = { feed: () => feedSheet(null, reload, redraw), sleep: null, diaper: () => diaperSheet(reload) }[k];
+  sheet(`${m.label} · 지난 7일`, (close) => h('div', { class: 'vital-sheet ' + k },
+    h('div', { class: 'vital-top' }, h('b', null, m.fmt(m.get(t))), h('span', null, `${m.unit} · 오늘 지금까지`)),
+    h('p', { class: 'vital-note' }, note),
+    h('div', { class: 'days' }, ...rows),
+    u ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 2px 0' } }, '세로 선은 평소 값(최근 6일 중 기록한 날의 평균)이에요.') : null,
+    h('div', { class: 'list contrib' }, ...parts.map(([a, v, st]) => h('div', { class: 'li' }, h('div', { class: 'x' }, h('b', null, a), st ? h('small', { class: 'st' }, st) : null), h('span', { class: 'num', style: { fontWeight: 700 } }, v)))),
+    go ? h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { close(); go(); } }, icon('plus'), `${m.label} 기록하기`)) : null));
+}
+
 function hero(b, sm, reload, redraw, wake) {
   const age = b.age || {};
-  const hi = age.days != null && age.days >= 0 ? `태어난 지 ${age.days + 1}일째` : (age.label || '');
+  const hi = ['오늘의 한 가지', age.days != null && age.days >= 0 ? `태어난 지 ${age.days + 1}일째` : (age.label || '')].filter(Boolean).join(' · ');
   const lastFeed = sm.last?.FEEDING;
   const every = sm.rhythm?.feed_every_min;
   const bt = btGet();
