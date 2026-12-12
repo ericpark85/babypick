@@ -324,3 +324,44 @@ export function catIcon(c, extra = '') {
   const [cls, ic] = Array.isArray(c) ? c : (CAT_IC[c] || ['grow', 'note']);
   const el = document.createElement('span'); el.className = `ic ${cls} ${extra}`.trim(); el.append(icon(ic)); return el;
 }
+
+// ---- baby pictures ----------------------------------------------------------------------------
+// Eight default drawings (a1..a8): a round baby face with a different hat/hair and ground colour.
+// Kept as plain SVG so they look the same everywhere and need no download.
+export const AVATARS = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'];
+const AV = {
+  a1: ['#d6f4e8', 'sprout'], a2: ['#ece8fb', 'bunny'], a3: ['#fdf3d6', 'curl'], a4: ['#fde6e6', 'bow'],
+  a5: ['#e1f1fb', 'beanie'], a6: ['#e9f5df', 'bear'], a7: ['#fbe9dc', 'tuft'], a8: ['#eef0f3', 'cap'],
+};
+const TOP = {
+  sprout: '<path d="M50 30c0-6 0-9 0-12" stroke="#3cc9a0" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M50 20c-7-1-11-6-11-11 7 0 11 4 11 11zM50 20c7-1 11-6 11-11-7 0-11 4-11 11z" fill="#3cc9a0"/>',
+  bunny: '<ellipse cx="38" cy="18" rx="6" ry="15" fill="#fff"/><ellipse cx="62" cy="18" rx="6" ry="15" fill="#fff"/><ellipse cx="38" cy="19" rx="2.6" ry="10" fill="#f6c6cf"/><ellipse cx="62" cy="19" rx="2.6" ry="10" fill="#f6c6cf"/>',
+  curl: '<path d="M46 29c-2-7 4-11 8-8 3 2 1 6-2 5" stroke="#8a5a3c" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  bow: '<path d="M50 27l-11-6v12zM50 27l11-6v12z" fill="#ef8a8a"/><circle cx="50" cy="27" r="3.5" fill="#e0707a"/>',
+  beanie: '<path d="M25 47a25 22 0 0 1 50 0z" fill="#64b3e3"/><rect x="23" y="43" width="54" height="8" rx="4" fill="#4a9fd3"/><circle cx="50" cy="23" r="5" fill="#4a9fd3"/>',
+  bear: '<circle cx="31" cy="30" r="8" fill="#b58a63"/><circle cx="69" cy="30" r="8" fill="#b58a63"/><circle cx="31" cy="30" r="4" fill="#e8c6a6"/><circle cx="69" cy="30" r="4" fill="#e8c6a6"/>',
+  tuft: '<path d="M43 29c1-6 4-9 7-9M50 28c0-5 2-9 5-10M57 29c0-4-1-7-3-9" stroke="#5c4033" stroke-width="2.6" fill="none" stroke-linecap="round"/>',
+  cap: '<path d="M27 45a23 20 0 0 1 46 0z" fill="#9a8ae0"/><path d="M71 44h12a4 4 0 0 1 0 6H70z" fill="#8574d6"/>',
+};
+export function avatarSvg(key) {
+  const [bg, top] = AV[key] || AV.a1;
+  return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" fill="${bg}"/>`
+    + `<ellipse cx="50" cy="104" rx="34" ry="24" fill="#fff" opacity=".9"/>`
+    + `<circle cx="50" cy="56" r="25" fill="#ffe3cf"/><circle cx="25.5" cy="58" r="5" fill="#ffd6bd"/><circle cx="74.5" cy="58" r="5" fill="#ffd6bd"/>`
+    + TOP[top]
+    + `<circle cx="41" cy="56" r="2.6" fill="#3a2f2a"/><circle cx="59" cy="56" r="2.6" fill="#3a2f2a"/>`
+    + `<ellipse cx="35" cy="64" rx="4.5" ry="2.8" fill="#ffb3a7" opacity=".7"/><ellipse cx="65" cy="64" rx="4.5" ry="2.8" fill="#ffb3a7" opacity=".7"/>`
+    + `<path d="M45 65q5 4.5 10 0" stroke="#3a2f2a" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+}
+/** Default picture for a baby who has none yet: spread siblings over different drawings. */
+export function defaultAvatar(b) {
+  const i = (S.me?.babies || []).findIndex((x) => x.id === b?.id);
+  return AVATARS[(i < 0 ? 0 : i) % AVATARS.length];
+}
+/** Round baby picture: the uploaded photo, else the chosen drawing, else a default drawing. */
+export function babyAvatar(b, size = 40) {
+  const el = h('span', { class: 'bav', style: { width: size + 'px', height: size + 'px' } });
+  if (b?.photo_url) el.append(h('img', { src: b.photo_url, alt: '', loading: 'lazy' }));
+  else el.innerHTML = avatarSvg(b?.avatar || defaultAvatar(b));
+  return el;
+}

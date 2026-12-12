@@ -47,6 +47,23 @@ r = await api('POST', '/api/babies', { name: 'x', birth_date: '2999-01-01' }, A)
 r = await api('GET', '/api/me', undefined, A);
 check('me has family + baby', r.s === 200 && r.j.family_id && (r.j.babies || []).length === 1, Object.keys(r.j));
 check('age D+ shown', JSON.stringify(r.j).includes('"days"'), r.j);
+// baby pictures + twins
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+r = await api('POST', '/api/media', { data: PNG, mime: 'image/png', kind: 'photo' }, A); check('upload baby photo', r.s === 200 && r.j.id, r.j);
+const PHOTO = r.j.id;
+r = await api('POST', '/api/babies', { name: '콩콩', birth_date: ymd(40), avatar: 'a2', photo_id: PHOTO }, A); check('add twin with photo', r.s === 200 && r.j.id, r.j);
+const TWIN = r.j.id;
+r = await api('GET', '/api/me', undefined, A);
+const tw = (r.j.babies || []).find((b) => b.id === TWIN);
+check('twin listed with photo + avatar', r.j.babies.length === 2 && tw?.photo_url?.startsWith('/api/media/') && tw.avatar === 'a2', r.j.babies);
+r = await api('GET', tw.photo_url); check('baby photo served', r.s === 200, r.s);
+r = await api('PATCH', '/api/babies/' + BABY, { avatar: 'a5' }, A); check('set default picture', r.s === 200, r.j);
+r = await api('PATCH', '/api/babies/' + BABY, { avatar: 'evil"><script>' }, A); check('unknown picture ignored', r.s === 200, r.j);
+r = await api('GET', '/api/me', undefined, A); check('bad avatar not stored', r.j.babies.find((b) => b.id === BABY).avatar === null, r.j.babies);
+r = await api('POST', '/api/media', { data: PNG, mime: 'image/png', kind: 'photo' }, H);
+r = await api('PATCH', '/api/babies/' + BABY, { photo_id: r.j.id }, A); check("someone else's photo refused", r.s === 403, r.j);
+r = await api('PATCH', '/api/babies/' + TWIN, { archive: true }, A); check('archive twin', r.s === 200, r.j);
+r = await api('PATCH', '/api/me', { current_baby_id: BABY }, A);
 r = await api('GET', '/api/schedules?baby_id=' + BABY, undefined, A);
 const sch = r.j.items || r.j.schedules || [];
 check('auto NIP schedules', r.s === 200 && sch.length >= 20, { n: sch.length, s: r.s, j: r.j });

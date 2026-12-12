@@ -1,5 +1,5 @@
 // Boot, auth/onboarding screens, app shell and hash router.
-import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile } from './core.js';
 
 const app = document.getElementById('app');
 let route = { name: '', parts: [], q: new URLSearchParams() };
@@ -93,7 +93,7 @@ function authScreen(mode = 'login') {
   const anySocial = p.google || p.kakao || p.apple;
   clear(app).append(h('div', { class: 'auth' },
     h('a', { class: 'logo', href: '/' }, h('img', { src: '/icon.svg', alt: '' }), '베이비픽'),
-    h('div', { class: 'welcome', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('img', { src: '/icon.svg', alt: '' })),
+    welcomeArt(),
     h('h2', null, mode === 'signup' ? '가입하고 기록을 시작해요' : '다시 만나서 반가워요'),
     h('p', { class: 'muted' }, '아기 기록은 초대한 가족만 볼 수 있어요.'),
     msg ? h('div', { class: 'notice warn', style: { margin: '10px 0' } }, msg) : null,
@@ -118,8 +118,40 @@ export function footer() {
 }
 
 // ---- onboarding -------------------------------------------------------------------------------
-export function babyForm(initial = {}, onSave) {
-  const st = { gender: initial.gender || '', born: initial.birth_date ? 'born' : initial.due_date ? 'due' : 'born', premature: !!initial.premature };
+function welcomeArt() {
+  const w = h('div', { class: 'welcome', 'aria-hidden': 'true' });
+  w.innerHTML = ['a2', 'a1', 'a3'].map((k) => `<span class="bav">${avatarSvg(k)}</span>`).join('');
+  return w;
+}
+
+/** Picture picker: upload a photo, or pick one of the default drawings. */
+function picturePicker(st, initial) {
+  const box = h('div', { class: 'pic-pick' });
+  const draw = () => {
+    const preview = st.photo_url ? h('span', { class: 'bav', style: { width: '84px', height: '84px' } }, h('img', { src: st.photo_url, alt: '' }))
+      : babyAvatar({ id: initial.id, avatar: st.avatar }, 84);
+    const upload = h('button', { type: 'button', class: 'btn small', onclick: busy(async () => {
+      const f = await pickFile('image/*');
+      if (!f) return;
+      const r = await uploadImage(f, 'photo', 640);
+      st.photo_id = r.id; st.photo_url = r.url; draw();
+    }) }, st.photo_url ? '사진 바꾸기' : '사진 올리기');
+    clear(box).append(
+      h('div', { class: 'pic-top' }, preview, h('div', null, h('b', null, '아기 사진'), h('small', { class: 'muted' }, '사진을 올리거나 아래 그림 중에서 골라 주세요. 가족만 볼 수 있어요.'),
+        h('div', { class: 'row', style: { gap: '6px', marginTop: '8px' } }, upload, st.photo_url ? h('button', { type: 'button', class: 'btn small ghost', onclick: () => { st.photo_id = ''; st.photo_url = null; draw(); } }, '사진 빼기') : null))),
+      h('div', { class: 'pic-row', role: 'radiogroup', 'aria-label': '기본 그림' }, ...AVATARS.map((k) => {
+        const b2 = h('button', { type: 'button', class: 'bav-btn' + (!st.photo_url && st.avatar === k ? ' on' : ''), 'aria-label': '기본 그림 ' + k.slice(1), onclick: () => { st.avatar = k; st.photo_id = ''; st.photo_url = null; draw(); } });
+        b2.innerHTML = `<span class="bav">${avatarSvg(k)}</span>`;
+        return b2;
+      })));
+  };
+  draw();
+  return box;
+}
+
+export function babyForm(initial = {}, onSave, opts = {}) {
+  const st = { gender: initial.gender || '', born: initial.birth_date ? 'born' : initial.due_date ? 'due' : 'born', premature: !!initial.premature,
+    avatar: initial.avatar || (initial.id ? defaultAvatar(initial) : AVATARS[(S.me?.babies?.length || 0) % AVATARS.length]), photo_id: initial.photo_id || '', photo_url: initial.photo_url || null };
   const name = h('input', { type: 'text', value: initial.name || '', placeholder: '태명이나 이름', maxlength: 20 });
   const birth = h('input', { type: 'date', value: initial.birth_date || '', max: kstDate() });
   const due = h('input', { type: 'date', value: initial.due_date || '' });
@@ -132,32 +164,59 @@ export function babyForm(initial = {}, onSave) {
     : field('출산 예정일', due, '태어나면 생년월일을 입력해 주세요. 접종 일정은 그때 만들어져요.')); };
   drawBirth();
   const save = busy(async () => {
-    const body = { name: name.value.trim(), gender: st.gender || null, allergies: al.value, birth_date: st.born === 'born' ? birth.value || null : null, due_date: due.value || null, premature: prem.checked, birth_weight_g: bw.value ? Number(bw.value) : null };
+    const body = { avatar: st.avatar, photo_id: st.photo_id || '', name: name.value.trim(), gender: st.gender || null, allergies: al.value, birth_date: st.born === 'born' ? birth.value || null : null, due_date: due.value || null, premature: prem.checked, birth_weight_g: bw.value ? Number(bw.value) : null };
     if (!body.name) throw new Error('이름(태명)을 입력해 주세요.');
     if (st.born === 'born' && !body.birth_date) throw new Error('생년월일을 입력해 주세요.');
     if (st.born === 'due' && !body.due_date) throw new Error('출산 예정일을 입력해 주세요.');
     await onSave(body);
   });
   return h('div', null,
+    picturePicker(st, initial),
     field('아기 이름', name),
     h('div', { style: { margin: '0 0 12px' } }, seg([['born', '태어났어요'], ['due', '아직 뱃속이에요']], st.born, (v) => { st.born = v; drawBirth(); })),
     birthWrap,
     h('div', { class: 'field' }, h('span', { style: { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '4px' } }, '성별 (또래 비교에 써요)'), seg([['F', '여아'], ['M', '남아'], ['', '선택 안 함']], st.gender, (v) => { st.gender = v; })),
     field('알레르기 (있다면)', al),
-    h('button', { class: 'btn primary block', style: { minHeight: '50px' }, onclick: save }, initial.id ? '저장' : '아기 등록하고 시작하기'));
+    h('button', { class: 'btn primary block', style: { minHeight: '50px' }, onclick: save }, initial.id ? '저장' : (opts.cta || '아기 등록하기')));
 }
 
 function onboarding() {
   clear(app).append(h('div', { class: 'auth' },
     h('div', { class: 'logo' }, h('img', { src: '/icon.svg', alt: '' }), '베이비픽'),
-    h('div', { class: 'welcome', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('img', { src: '/icon.svg', alt: '' })),
+    welcomeArt(),
     h('h2', null, '아기를 소개해 주세요'),
     h('p', { class: 'muted' }, '생년월일을 넣으면 국가예방접종·영유아검진 일정을 자동으로 만들어 드려요.'),
-    babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); toast(`${body.name}의 공간을 만들었어요.`); location.hash = '#today'; start(); }),
+    babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); moreBabies(body); }, { cta: '아기 등록하기' }),
     h('div', { class: 'or' }, '또는'),
     h('button', { class: 'btn block', onclick: () => joinScreen('') }, '가족에게 받은 초대 코드가 있어요'),
     h('p', { class: 'center', style: { marginTop: '18px' } }, h('button', { class: 'linkbtn', onclick: () => { setTokens(null); location.reload(); } }, '로그아웃')),
     footer()));
+}
+
+/** 을/를 by the last syllable (받침이 있으면 '을'). */
+function eul(name) { const c = name.charCodeAt(name.length - 1); return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? '을' : '를'; }
+
+/** After the first baby: twins and older siblings are common, so offer to add more before starting. */
+function moreBabies(last) {
+  clear(app).append(h('div', { class: 'auth' },
+    h('div', { class: 'logo' }, h('img', { src: '/icon.svg', alt: '' }), '베이비픽'),
+    h('h2', null, S.me.babies.length > 1 ? `아기 ${S.me.babies.length}명을 등록했어요` : `${last.name}${eul(last.name)} 등록했어요`),
+    h('p', { class: 'muted' }, '쌍둥이나 형제·자매가 있으면 지금 함께 등록해 두세요. 나중에 맨 위 아기 이름을 눌러서도 추가할 수 있어요.'),
+    h('div', { class: 'list', style: { margin: '16px 0' } }, ...S.me.babies.map((b) => h('div', { class: 'li' }, babyAvatar(b, 44),
+      h('span', { class: 'x' }, h('b', null, b.name), h('small', { class: 'muted' }, b.age?.label || (b.birth_date ? b.birth_date + ' 출생' : '예정일 ' + b.due_date)))))),
+    h('button', { class: 'btn primary block', style: { minHeight: '52px' }, onclick: () => { location.hash = '#today'; start(); } }, S.me.babies.length > 1 ? '이대로 시작하기' : `${last.name}만 있어요 · 시작하기`),
+    h('div', { style: { marginTop: '10px', gap: '8px', display: 'grid' } },
+      h('button', { class: 'btn block', onclick: () => addAnother(last, true) }, '+ 쌍둥이 추가 (생일이 같아요)'),
+      h('button', { class: 'btn block', onclick: () => addAnother(last, false) }, '+ 형제·자매 추가'))));
+}
+
+function addAnother(last, twin) {
+  const init = twin ? { birth_date: last.birth_date, due_date: last.due_date, premature: last.premature } : {};
+  clear(app).append(h('div', { class: 'auth' },
+    h('button', { class: 'btn small', onclick: () => moreBabies(last) }, '← 뒤로'),
+    h('h2', { style: { marginTop: '14px' } }, twin ? '쌍둥이를 소개해 주세요' : '형제·자매를 소개해 주세요'),
+    h('p', { class: 'muted' }, twin ? '생일은 먼저 등록한 아기와 같게 넣어 두었어요. 이름과 사진만 바꿔 주세요.' : '이미 자란 아이도 생년월일을 넣으면 접종·검진 일정이 만들어져요.'),
+    babyForm(init, async (body) => { await api('/api/babies', { body }); await loadMe(); moreBabies(body); }, { cta: '이 아기도 등록하기' })));
 }
 
 function joinScreen(code) {
@@ -217,7 +276,7 @@ export function drawTop() {
   if (!topEl) return;
   const b = S.baby;
   const babyBtn = h('button', { class: 'baby grow', onclick: babySwitcher },
-    h('span', { class: 'av' }, b ? b.name.slice(0, 1) : '+'),
+    b ? babyAvatar(b, 40) : h('span', { class: 'av' }, '+'),
     h('span', { class: 'ell' }, h('b', null, b ? b.name : '아기 등록'), h('small', { class: 'muted' }, b ? b.age?.label || '' : '눌러서 아기를 등록해요')));
   const bell = h('a', { class: 'icon-btn', href: '#notifications', 'aria-label': '알림' }, icon('bell'), S.me?.unread ? h('span', { class: 'badge' }, S.me.unread > 9 ? '9+' : S.me.unread) : null);
   const menu = h('a', { class: 'icon-btn', href: '#more', 'aria-label': '설정' }, icon('menu'));
@@ -229,7 +288,7 @@ function babySwitcher() {
     h('div', { class: 'list' }, ...S.me.babies.map((b) => h('button', { class: 'li', onclick: busy(async () => {
       await api('/api/me', { method: 'PATCH', body: { current_baby_id: b.id } });
       await loadMe(); close(); render();
-    }) }, h('span', { class: 'chip ' + (b.id === S.baby?.id ? 'brand' : '') }, b.id === S.baby?.id ? '보는 중' : '선택'), h('span', { class: 'x' }, h('b', null, b.name), h('small', { class: 'muted' }, b.age?.label || ''))))),
+    }) }, babyAvatar(b, 44), h('span', { class: 'x' }, h('b', null, b.name), h('small', { class: 'muted' }, b.age?.label || '')), b.id === S.baby?.id ? h('span', { class: 'chip brand' }, '보는 중') : null))),
     S.me.family_role !== 'HELPER' ? h('button', { class: 'btn block', style: { marginTop: '12px' }, onclick: () => { close(); location.hash = '#more/babies/new'; } }, '+ 아기 추가 (쌍둥이·형제)') : null));
 }
 

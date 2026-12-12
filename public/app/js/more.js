@@ -1,5 +1,5 @@
 // Settings: babies, family sharing & roles, neighbourhood, Google, partner codes, account; notifications.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, ago, setTokens, logout, confirmSheet, locate } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, ago, setTokens, logout, confirmSheet, locate, babyAvatar } from './core.js';
 import { loadMe, babyForm, footer, render } from './main.js';
 
 const ROLE = { ADMIN: '관리자', PARENT: '부모', HELPER: '도우미' };
@@ -71,9 +71,9 @@ async function babies(el, id) {
   }
   el.append(h('a', { class: 'btn small', href: '#more' }, '← 설정'), h('h3', { style: { margin: '12px 0' } }, '아기 정보'),
     h('div', { class: 'list' }, ...S.me.babies.map((b) => h('a', { class: 'li', href: '#more/babies/' + b.id },
-      h('div', { class: 'x' }, h('b', null, b.name, b.id === S.baby?.id ? h('span', { class: 'chip brand', style: { marginLeft: '6px' } }, '보는 중') : null), h('small', { class: 'muted' }, [b.birth_date ? `${b.birth_date} 출생` : `예정일 ${b.due_date}`, b.age?.label, b.allergies?.length ? '알레르기: ' + b.allergies.join(', ') : null].filter(Boolean).join(' · '))),
+      babyAvatar(b, 44), h('div', { class: 'x' }, h('b', null, b.name, b.id === S.baby?.id ? h('span', { class: 'chip brand', style: { marginLeft: '6px' } }, '보는 중') : null), h('small', { class: 'muted' }, [b.birth_date ? `${b.birth_date} 출생` : `예정일 ${b.due_date}`, b.age?.label, b.allergies?.length ? '알레르기: ' + b.allergies.join(', ') : null].filter(Boolean).join(' · '))),
       h('span', { class: 'chev' }, '›')))),
-    S.me.family_role !== 'HELPER' ? h('a', { class: 'btn block', style: { marginTop: '12px' }, href: '#more/babies/new' }, '+ 아기 추가') : null);
+    S.me.family_role !== 'HELPER' ? h('a', { class: 'btn block', style: { marginTop: '12px' }, href: '#more/babies/new' }, '+ 아기 추가 (쌍둥이·형제)') : null);
 }
 
 async function family(el) {

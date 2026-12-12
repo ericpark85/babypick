@@ -339,6 +339,8 @@ pub async fn me(cx: &Cx, u: &User) -> R<Response> {
         .map(|mut b2| {
             b2["age"] = kids::age_info(&b2);
             b2["allergies"] = pj(&b2, "allergies");
+            let pid = s(&b2, "photo_id");
+            b2["photo_url"] = if pid.is_empty() { Value::Null } else { json!(crate::media::url(cx, &pid)) };
             b2
         })
         .collect();
@@ -565,6 +567,35 @@ fn clean_baby(body: &Value) -> R<(String, Option<String>, Option<String>, Option
     Ok((clip(&name, 20), birth, due, gender, bw, b(body, "premature"), serde_json::to_string(&allergies).unwrap()))
 }
 
+/// Default pictures the app can draw (see public/app/js/core.js `babyAvatar`).
+const AVATARS: [&str; 8] = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
+
+/// Validated (avatar, photo_id) from a request body. A photo must be one this user uploaded,
+/// or one already in this family.
+async fn baby_picture(cx: &Cx, u: &User, body: &Value, old: Option<&Value>) -> R<(Option<String>, Option<String>)> {
+    let avatar = match body.get("avatar") {
+        Some(v) => v.as_str().filter(|a| AVATARS.contains(a)).map(|a| a.to_string()),
+        None => old.and_then(|o| os(o, "avatar")),
+    };
+    let photo = match body.get("photo_id") {
+        Some(Value::String(id)) if !id.is_empty() => {
+            if old.and_then(|o| os(o, "photo_id")).as_deref() == Some(id.as_str()) {
+                Some(id.clone())
+            } else {
+                let m = db::one(&cx.db, "SELECT owner_id, scope, kind FROM media WHERE id = ?1", a![id.clone()]).await?.ok_or_else(|| bad("사진을 찾지 못했어요. 다시 올려 주세요."))?;
+                let fam_ok = u.family_id.as_ref().map(|f| s(&m, "scope") == format!("family:{f}")).unwrap_or(false);
+                if !(s(&m, "owner_id") == u.id || fam_ok) || s(&m, "kind") != "photo" {
+                    return Err(forbidden("이 사진은 쓸 수 없어요."));
+                }
+                Some(id.clone())
+            }
+        }
+        Some(_) => None,
+        None => old.and_then(|o| os(o, "photo_id")),
+    };
+    Ok((avatar, photo))
+}
+
 pub async fn create_baby(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let (name, birth, due, gender, bw, premature, allergies) = clean_baby(&body)?;
     let fid = match &u.family_id {
@@ -576,11 +607,16 @@ pub async fn create_baby(cx: &Cx, u: &User, body: Value) -> R<Response> {
         }
         None => create_family(cx, u, &format!("{name}네 가족"), &os(&body, "my_label").unwrap_or_else(|| "양육자".into())).await?,
     };
+    let (avatar, photo) = baby_picture(cx, u, &body, None).await?;
+    let n_babies = db::count(&cx.db, "SELECT COUNT(*) AS n FROM babies WHERE family_id = ?1 AND archived = 0", a![fid.clone()]).await?;
+    if n_babies >= 8 {
+        return Err(bad("아기는 한 가족에 8명까지 등록할 수 있어요."));
+    }
     let id = uid();
     db::run(
         &cx.db,
-        "INSERT INTO babies (id, family_id, name, birth_date, due_date, gender, birth_weight_g, premature, allergies, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        a![id.clone(), fid.clone(), name, birth.clone(), due, gender, bw, premature, allergies, now()],
+        "INSERT INTO babies (id, family_id, name, birth_date, due_date, gender, birth_weight_g, premature, allergies, avatar, photo_id, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)",
+        a![id.clone(), fid.clone(), name, birth.clone(), due, gender, bw, premature, allergies, avatar, photo, now()],
     )
     .await?;
     db::run(&cx.db, "UPDATE users SET current_baby_id = ?1, current_family_id = ?2 WHERE id = ?3", a![id.clone(), fid.clone(), u.id.clone()]).await?;
@@ -620,10 +656,11 @@ pub async fn update_baby(cx: &Cx, u: &User, id: &str, body: Value) -> R<Response
         merged["allergies"] = pj(&old, "allergies");
     }
     let (name, birth, due, gender, bw, premature, allergies) = clean_baby(&merged)?;
+    let (avatar, photo) = baby_picture(cx, u, &body, Some(&old)).await?;
     db::run(
         &cx.db,
-        "UPDATE babies SET name=?1, birth_date=?2, due_date=?3, gender=?4, birth_weight_g=?5, premature=?6, allergies=?7 WHERE id=?8",
-        a![name, birth.clone(), due, gender, bw, premature, allergies, id],
+        "UPDATE babies SET name=?1, birth_date=?2, due_date=?3, gender=?4, birth_weight_g=?5, premature=?6, allergies=?7, avatar=?8, photo_id=?9 WHERE id=?10",
+        a![name, birth.clone(), due, gender, bw, premature, allergies, avatar, photo, id],
     )
     .await?;
     if birth.is_some() && birth != os(&old, "birth_date") {
