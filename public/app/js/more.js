@@ -22,6 +22,8 @@ export async function more(el, route) {
       li('#reports', '병원 기록지', '의사에게 보여줄 요약과 공유 링크'),
       li('#more/google', '구글 캘린더·Gmail 연결', u.google_linked ? `${u.google_email || '연결됨'}` : '연결 안 됨'),
       li('#more/account', '계정·동네 설정', u.nb_name ? `${u.nb_name} · 반경 ${u.radius_km}km` : '동네 인증 필요')),
+    h('div', { class: 'sec-h' }, h('h3', null, '화면 밝기')),
+    themeBox(),
     h('div', { class: 'sec-h' }, h('h3', null, '제휴 코드')),
     partnerBox(),
     h('div', { class: 'list', style: { marginTop: '16px' } },
@@ -31,6 +33,17 @@ export async function more(el, route) {
       u.role === 'admin' ? h('a', { class: 'li', href: '/admin/' }, h('span', { class: 'x' }, '운영 관리자 콘솔'), h('span', { class: 'chev' }, '›')) : null),
     h('button', { class: 'btn block', style: { marginTop: '16px' }, onclick: () => logout() }, '로그아웃'),
     footer());
+}
+
+// night mode: kept on this phone only (each parent picks for their own phone)
+function themeBox() {
+  const T = window.bpTheme;
+  const NOTE = { auto: '휴대폰이 다크 모드면 검은 화면으로 바뀌어요.', clock: '밤 9시부터 아침 7시까지 검은 화면이에요. 새벽 수유 때 눈이 덜 부셔요.', day: '언제나 밝은 화면이에요.', night: '언제나 검은 화면이에요.' };
+  const note = h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '8px 2px 0' } }, NOTE[T ? T.mode() : 'auto']);
+  if (!T) return h('div', { class: 'card' }, note);
+  return h('div', { class: 'card' },
+    seg([['auto', '자동'], ['clock', '밤에만'], ['day', '밝게'], ['night', '어둡게']], T.mode(), (v) => { T.set(v); note.textContent = NOTE[v]; }),
+    note);
 }
 
 function partnerBox() {

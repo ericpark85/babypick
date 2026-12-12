@@ -21,6 +21,8 @@
   /* brand */
   --brand: #0b7a52;       /* buttons & actions (white text 5.4:1) */
   --brand-ink: #ffffff;
+  --on-ink: #ffffff;       /* text on an ink-filled pill */
+  --chart-1: #cfe2d7;  --chart-2: #a9c6b6;
   --brand-2: #086343;     /* pressed */
   --brand-soft: #d5f3e3;
   --coral: #34c98b;       /* fresh leaf: big fills, focus rings, never text */
@@ -49,6 +51,38 @@
   --font-cute: var(--font);                     /* one typeface everywhere */
   color-scheme: light;
 }
+/* night mode — black ground, near-black cards, light text, mint actions (Starlink-app style).
+   Set by /app/js/theme.js on <html data-theme="night">. */
+:root[data-theme="night"] {
+  --bg: #000000;
+  --paper: #0f1412;
+  --milk: #181f1c;
+  --ink: #eef6f1;
+  --ink-2: #b7c8bf;
+  --ink-3: #8c9e95;
+  --line: #27322d;
+  --line-2: #1a221f;
+  --deep: #0c2a1f;
+  --deep-2: #164234;
+  --brand: #3fd69a;
+  --brand-ink: #00170d;
+  --on-ink: #000000;
+  --brand-2: #2fbf84;
+  --brand-soft: #0e2a1f;
+  --feed: #0e2a1f;    --feed-ink: #7ee8b8;
+  --diaper: #1e2509;  --diaper-ink: #c8e07a;
+  --sleep: #0b2230;   --sleep-ink: #8fcbe3;
+  --health: #2e1513;  --health-ink: #ff9d92;
+  --food: #17240d;    --food-ink: #a8d878;
+  --grow: #0b2523;    --grow-ink: #7fd6cb;
+  --sage: #7ee8b8;  --sage-soft: #0e2a1f;
+  --sky: #8fcbe3;   --sky-soft: #0b2230;
+  --warn: #f2c75c;  --warn-soft: #2a2208;
+  --red: #ff7b6e;   --red-soft: #2e1513;
+  --chart-1: #2a3631;  --chart-2: #45574f;
+  --shadow-up: 0 0 0 1px var(--line), 0 8px 24px rgba(0, 0, 0, .6);
+  color-scheme: dark;
+}
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
@@ -70,12 +104,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* buttons: pills — one filled action, the rest outlined */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 20px; border-radius: var(--pill); border: 0; background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); cursor: pointer; font-weight: 700; white-space: nowrap; text-decoration: none !important; color: var(--ink); transition: background .15s, color .15s, transform .08s; }
-.btn:hover { background: var(--ink); color: #fff; }
+.btn:hover { background: var(--ink); color: var(--on-ink); }
 .btn:active { transform: scale(.98); }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
 .btn.primary { background: var(--brand); box-shadow: none; color: var(--brand-ink); }
-.btn.primary:hover { background: var(--brand-2); color: #fff; }
-.btn.dark { background: var(--ink); box-shadow: none; color: #fff; }
+.btn.primary:hover { background: var(--brand-2); color: var(--brand-ink); }
+.btn.dark { background: var(--ink); box-shadow: none; color: var(--on-ink); }
 .btn.danger { background: var(--red); box-shadow: none; color: #fff; }
 .btn.ghost { background: transparent; box-shadow: none; }
 .btn.ghost:hover { background: var(--milk); color: var(--ink); }
@@ -88,7 +122,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 label.field { display: block; margin: 0 0 14px; }
 label.field > span { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; font-weight: 700; letter-spacing: .02em; }
 .input, input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=time], input[type=datetime-local], input[type=search], input[type=tel], select, textarea {
-  width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; outline: none; transition: border-color .15s, box-shadow .15s;
+  width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); outline: none; transition: border-color .15s, box-shadow .15s;
 }
 textarea { min-height: 88px; resize: vertical; }
 input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
@@ -143,3 +177,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
 .logo img { width: 30px; height: 30px; }
 [hidden] { display: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* night: things that carry a fixed colour in the day palette */
+:root[data-theme="night"] .btn.soft:hover { background: #163a2c; }
+:root[data-theme="night"] .notice.info { color: var(--sky); }
+:root[data-theme="night"] .notice.warn { color: var(--warn); }
+:root[data-theme="night"] .notice.red { color: var(--red); }
+:root[data-theme="night"] .notice.sage { color: var(--sage); }
+:root[data-theme="night"] .toast { box-shadow: 0 0 0 1px var(--line); }
