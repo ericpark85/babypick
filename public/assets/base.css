@@ -1,56 +1,58 @@
-/* BabyPick — "고요" design system, shared layer.
-   Modelled on a calm health-ring app: warm sand ground, graphite ink, tone-step cards with hairlines,
-   pill actions, light big numbers inside progress rings, a personal baseline next to every number.
-   Mint and leaf green stay as the brand. Night mode is pure black with pastel metric colours.
+/* BabyPick — "민트 아침" design system, shared layer.
+   Built the way most parenting trackers are: a very light mint page, white rounded cards with a soft
+   shadow, one colour per record type, big one-handed buttons, a timeline, and a real dark mode.
+   The filled action is light mint with dark text. Night mode is black with mint accents.
    Token names are mirrored in the design system (tokens.json); keep the two in step. */
 @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
 :root {
-  /* ground & ink: warm sand, graphite */
-  --bg: #f5f2ec;          /* sand page */
-  --paper: #fcfbf8;       /* cards: one tone lighter than the page */
-  --milk: #ece7de;        /* sunken wells, segmented controls */
-  --ink: #1c1b1a;         /* graphite */
-  --ink-2: #4a4741;
-  --ink-3: #6e6a63;       /* smallest readable grey on sand */
-  --line: #e3ddd2;        /* hairlines */
-  --line-2: #ede8df;
-  /* the graphite block (live timers, toasts, landing band) */
-  --deep: #1e2427;
-  --deep-2: #2b3236;
-  --on-deep: #f5f2ec;
-  --on-deep-2: #b9bcb8;
-  /* brand: deep forest for the one filled action, mint for marks */
-  --brand: #1f4d3a;
-  --brand-ink: #fcfbf8;
-  --on-ink: #fcfbf8;      /* text on an ink-filled pill */
-  --brand-2: #173c2d;
-  --brand-soft: #e3efe6;
-  --coral: #4fbf8f;       /* mint mark: focus rings, dots, never text */
-  --sun: #8fdcb5;         /* mint on the graphite block */
-  --lime: #c9a24a;
-  /* metric colours: the stroke of each ring and bar */
-  --m-feed: #3fae80;  --m-sleep: #5b93bf;  --m-diaper: #c39a3e;
-  --m-health: #cf6f78; --m-food: #7fae4f;  --m-grow: #8a76c4;
-  /* care categories: soft ground + strong ink (chips, notices) */
-  --feed: #e3efe6;    --feed-ink: #1f6a4b;
-  --diaper: #f3ead3;  --diaper-ink: #6b5200;
-  --sleep: #e2ebf2;   --sleep-ink: #2d5d80;
-  --health: #f6e3e3;  --health-ink: #9b3440;
-  --food: #e8efdb;    --food-ink: #46651f;
-  --grow: #ebe6f4;    --grow-ink: #5a4a94;
+  /* ground & ink */
+  --bg: #f3fbf8;          /* very light mint page */
+  --paper: #ffffff;       /* cards */
+  --milk: #e6f6f0;        /* wells, segmented controls */
+  --ink: #23302c;         /* soft charcoal */
+  --ink-2: #4b5b55;
+  --ink-3: #66756f;       /* smallest readable grey */
+  --line: #d9eee6;
+  --line-2: #ebf6f1;
+  /* the mint block: live timers, toast, landing band (light in the day, black at night) */
+  --deep: #d6f4e8;
+  --deep-2: #c2ecdb;
+  --on-deep: #1d332b;
+  --on-deep-2: #43615a;
+  --deep-line: rgba(29, 51, 43, .28);
+  /* brand: light mint fill with dark text; a darker mint for text links */
+  --brand: #7ddcbc;
+  --brand-ink: #0c3428;
+  --brand-2: #66d1ae;     /* pressed */
+  --brand-soft: #dff6ee;
+  --link: #0d7556;        /* mint text: links, overlines, small labels */
+  --on-ink: #ffffff;
+  --coral: #4ccfa5;       /* focus ring, dots */
+  --sun: #0d7556;         /* accent text on the mint block */
+  --lime: #f2c14e;
+  /* metric colours: rings and bars */
+  --m-feed: #3cc9a0;  --m-sleep: #9a8ae0;  --m-diaper: #f0bd45;
+  --m-health: #ef8a8a; --m-food: #8cc96b;  --m-grow: #64b3e3;
+  /* care categories: soft ground + strong ink */
+  --feed: #dff6ee;    --feed-ink: #0f7454;
+  --diaper: #fdf3d6;  --diaper-ink: #7a5a00;
+  --sleep: #ece8fb;   --sleep-ink: #5243a6;
+  --health: #fde6e6;  --health-ink: #a8323a;
+  --food: #e9f5df;    --food-ink: #3f6b1e;
+  --grow: #e1f1fb;    --grow-ink: #1d5f8a;
   /* signals */
-  --sage: #2f7a55;  --sage-soft: #e3efe6;
-  --sky: #2d5d80;   --sky-soft: #e2ebf2;
-  --warn: #7a5400;  --warn-soft: #f6ecd0;
-  --red: #b3261e;   --red-soft: #f8e1df;
-  --chart-1: #e0d9cc;  --chart-2: #c4bba9;
-  /* shape: no drop shadows — tone steps and hairlines */
-  --radius: 24px;
+  --sage: #0f7454;  --sage-soft: #dff6ee;
+  --sky: #1d5f8a;   --sky-soft: #e1f1fb;
+  --warn: #7a5400;  --warn-soft: #fdf3d6;
+  --red: #b3261e;   --red-soft: #fde4e1;
+  --chart-1: #d4ebe2;  --chart-2: #a9d6c4;
+  /* shape: rounded, soft — white cards float a little, like most baby apps */
+  --radius: 20px;
   --radius-s: 16px;
   --radius-xs: 12px;
   --pill: 999px;
-  --shadow: 0 0 0 1px var(--line);
-  --shadow-up: 0 0 0 1px var(--line), 0 10px 30px rgba(28, 27, 26, .10);
+  --shadow: 0 0 0 1px var(--line-2), 0 2px 10px rgba(30, 90, 70, .06);
+  --shadow-up: 0 0 0 1px var(--line-2), 0 10px 30px rgba(30, 90, 70, .12);
   --font: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --font-cute: var(--font);
   color-scheme: light;
@@ -69,6 +71,8 @@
   --deep-2: #1f1f1f;
   --on-deep: #f2f2f0;
   --on-deep-2: #b5b5b5;
+  --deep-line: rgba(242, 242, 240, .3);
+  --link: #84d9b0;
   --brand: #84d9b0;
   --brand-ink: #04140d;
   --on-ink: #000000;
@@ -77,7 +81,7 @@
   --coral: #84d9b0;
   --sun: #84d9b0;
   --lime: #d9b67e;
-  --m-feed: #84d9b0;  --m-sleep: #7eb8d9;  --m-diaper: #d9b67e;
+  --m-feed: #84d9b0;  --m-sleep: #b0a4ef;  --m-diaper: #e9c46a;
   --m-health: #d97e84; --m-food: #a8d97e;  --m-grow: #9c7ed9;
   --feed: #10261c;    --feed-ink: #84d9b0;
   --diaper: #261f10;  --diaper-ink: #d9b67e;
@@ -90,19 +94,20 @@
   --warn: #d9b67e;  --warn-soft: #261f10;
   --red: #e88a8f;   --red-soft: #2a1416;
   --chart-1: #262626;  --chart-2: #3a3a3a;
+  --shadow: 0 0 0 1px var(--line);
   --shadow-up: 0 0 0 1px var(--line), 0 10px 30px rgba(0, 0, 0, .6);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
-a { color: var(--brand); text-decoration: none; font-weight: 600; }
+a { color: var(--link); text-decoration: none; font-weight: 600; }
 a:hover { text-decoration: underline; }
 h1, h2, h3, h4 { line-height: 1.25; margin: 0 0 .5em; letter-spacing: -.03em; font-weight: 800; }
 h1 { font-size: 28px; } h2 { font-size: 22px; } h3 { font-size: 17px; } h4 { font-size: 15px; }
 .cute { font-weight: 800; letter-spacing: -.03em; }
 /* overline: the small tracked label above a block */
-.over { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.over { display: block; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--link); }
 .num { font-variant-numeric: tabular-nums; }
 p { margin: 0 0 .8em; }
 small, .muted { color: var(--ink-3); }
@@ -113,18 +118,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
 
 /* buttons: pills — one filled action, the rest outlined */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 20px; border-radius: var(--pill); border: 0; background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); cursor: pointer; font-weight: 700; white-space: nowrap; text-decoration: none !important; color: var(--ink); transition: background .15s, color .15s, transform .08s; }
-.btn:hover { background: var(--ink); color: var(--on-ink); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 20px; border-radius: var(--pill); border: 0; background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--line); cursor: pointer; font-weight: 700; white-space: nowrap; text-decoration: none !important; color: var(--ink); transition: background .15s, color .15s, transform .08s; }
+.btn:hover { background: var(--milk); color: var(--ink); }
 .btn:active { transform: scale(.98); }
 .btn:disabled { opacity: .45; cursor: default; transform: none; }
 .btn.primary { background: var(--brand); box-shadow: none; color: var(--brand-ink); }
-.btn.primary:hover { background: var(--brand-2); color: var(--brand-ink); }
+.btn.primary:hover { background: var(--brand-2); color: var(--brand-ink, #0c3428); }
 .btn.dark { background: var(--ink); box-shadow: none; color: var(--on-ink); }
 .btn.danger { background: var(--red); box-shadow: none; color: #fff; }
 .btn.ghost { background: transparent; box-shadow: none; }
 .btn.ghost:hover { background: var(--milk); color: var(--ink); }
-.btn.soft { background: var(--brand-soft); box-shadow: none; color: var(--brand-2); }
-.btn.soft:hover { background: var(--line); color: var(--brand-2); }
+.btn.soft { background: var(--brand-soft); box-shadow: none; color: var(--link); }
+.btn.soft:hover { background: var(--line); color: var(--link); }
 .btn.small { min-height: 36px; padding: 0 14px; font-size: 13px; }
 .btn.block { width: 100%; }
 .btn svg { width: 19px; height: 19px; flex: none; }
@@ -135,13 +140,13 @@ label.field > span { display: block; font-size: 12px; color: var(--ink-2); margi
   width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); outline: none; transition: border-color .15s, box-shadow .15s;
 }
 textarea { min-height: 88px; resize: vertical; }
-input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+input:focus, select:focus, textarea:focus { border-color: var(--coral); box-shadow: 0 0 0 3px var(--brand-soft); }
 .check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; }
-.check input { margin-top: 3px; width: 19px; height: 19px; accent-color: var(--brand); flex: none; }
+.check input { margin-top: 3px; width: 19px; height: 19px; accent-color: var(--coral); flex: none; }
 
 .card { background: var(--paper); border: 0; border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: var(--pill); font-size: 12px; font-weight: 700; background: var(--milk); color: var(--ink-2); white-space: nowrap; }
-.chip.brand { background: var(--brand-soft); color: var(--brand-2); }
+.chip.brand { background: var(--brand-soft); color: var(--link); }
 .chip.sage { background: var(--sage-soft); color: var(--sage); }
 .chip.sky { background: var(--sky-soft); color: var(--sky); }
 .chip.warn { background: var(--warn-soft); color: var(--warn); }

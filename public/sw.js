@@ -1,5 +1,5 @@
 // BabyPick service worker: app shell offline, network-first for pages, never caches the API.
-const V = 'bp-v7';
+const V = 'bp-v8';
 const SHELL = ['/app/', '/app/app.css', '/assets/base.css', '/icon.svg', '/manifest.webmanifest',
   '/app/js/theme.js', '/app/js/main.js', '/app/js/core.js', '/app/js/today.js', '/app/js/chat.js', '/app/js/calendar.js', '/app/js/local.js', '/app/js/market.js', '/app/js/health.js', '/app/js/more.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -10,5 +10,5 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok && (SHELL.includes(u.pathname) || u.pathname.startsWith('/app/'))) { const cp = r.clone(); caches.open(V).then((c) => c.put(e.request, cp)); }
     return r;
-  }).catch(() => caches.match(e.request).then((m) => m || (e.request.mode === 'navigate' ? caches.match('/app/') : Response.error()))));
+  }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((m) => m || (e.request.mode === 'navigate' ? caches.match('/app/') : Response.error()))));
 });

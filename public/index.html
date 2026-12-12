@@ -5,34 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>베이비픽 BabyPick — 새벽 세 시에도 한 번에 끝나는 육아 기록</title>
 <meta name="description" content="수유·기저귀·잠을 버튼 한 번이나 말 한마디로 기록하고, 가족과 함께 보세요. 궁금할 땐 우리 아기 기록을 아는 도우미에게 물어보고, 예방접종·검진 일정과 우리동네 소아과, 나눔장터까지 한 곳에서.">
-<meta name="theme-color" content="#f5f2ec">
+<meta name="theme-color" content="#f3fbf8">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta property="og:title" content="베이비픽 — 우리 아기 육아 기록">
 <meta property="og:description" content="버튼 한 번, 말 한마디로 남기는 육아 기록. 가족과 함께 보고, 궁금할 땐 물어보세요.">
 <meta property="og:type" content="website">
-<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/base.css?v=8">
 <style>
   /* landing: a dark band with a big headline and the app, then calm sections divided by hairlines */
   .band { background: var(--deep); color: var(--on-deep); position: relative; overflow: hidden; }
   .band > * { position: relative; z-index: 1; }
-  .band .logo { color: #fff; }
+  .band .logo { color: var(--on-deep); }
   .band .btn.ghost { color: var(--on-deep); }
-  .band .btn.ghost:hover { background: rgba(234, 255, 244, .1); color: #fff; }
-  .band .btn.primary { background: var(--sun); color: var(--deep); }
+  .band .btn.ghost:hover { background: var(--deep-2); color: var(--on-deep); }
+  .band .btn.primary { background: var(--ink); color: #fff; }
   .band .btn.primary:hover { background: #9af0c9; }
-  .band .btn.line { color: var(--on-deep); box-shadow: inset 0 0 0 1.5px rgba(234, 255, 244, .5); }
-  .band .btn.line:hover { background: rgba(234, 255, 244, .1); }
+  .band .btn.line { color: var(--on-deep); box-shadow: inset 0 0 0 1.5px var(--deep-line); }
+  .band .btn.line:hover { background: var(--deep-2); }
   .hero { max-width: 1120px; margin: 0 auto; padding: 40px 20px 64px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: center; }
   .hero .over { color: var(--sun); }
-  .hero h1 { font: 800 56px/1.1 var(--font); letter-spacing: -.05em; margin: 14px 0 20px; color: #fff; }
+  .hero h1 { font: 800 56px/1.1 var(--font); letter-spacing: -.05em; margin: 14px 0 20px; color: var(--on-deep); }
   .hero h1 em { font-style: normal; color: var(--sun); }
   .hero p.lead { font-size: 17px; color: var(--on-deep-2); max-width: 30em; }
   .hero .note { font-size: 13px; color: var(--on-deep-2); }
   .cta { display: flex; gap: 10px; flex-wrap: wrap; margin: 26px 0 14px; }
   .cta .btn { min-height: 54px; padding: 0 26px; font-size: 16px; }
   .stage { position: relative; max-width: 360px; margin-left: auto; }
-  .phone { position: relative; background: var(--bg); color: var(--ink); border-radius: 36px; padding: 16px; box-shadow: 0 0 0 8px #2b3236, 0 30px 60px rgba(0, 0, 0, .35); }
+  .phone { position: relative; background: var(--bg); color: var(--ink); border-radius: 36px; padding: 16px; box-shadow: 0 0 0 8px #ffffff, 0 30px 60px rgba(30, 90, 70, .18); }
   .phone .who { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
   .phone .who span.av { width: 36px; height: 36px; border-radius: 50%; background: var(--deep); color: var(--sun); display: grid; place-items: center; font: 800 16px var(--font); }
   .phone .who b { font: 800 17px var(--font); display: block; letter-spacing: -.03em; }
@@ -56,12 +56,12 @@
   .pline { display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--line); padding: 10px 2px; font-size: 13px; font-weight: 600; }
   .pline .ic { width: 20px; height: 20px; flex: none; color: var(--ink-2); }
   .pline small { margin-left: auto; font-weight: 600; }
-  .stats { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(234, 255, 244, .16); }
+  .stats { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--deep-line); }
   .stats div { padding: 22px 0 30px; }
-  .stats b { display: block; font: 300 44px/1.1 var(--font); letter-spacing: -.04em; color: #fff; }
+  .stats b { display: block; font: 300 44px/1.1 var(--font); letter-spacing: -.04em; color: var(--on-deep); }
   .stats span { font-size: 13px; color: var(--on-deep-2); font-weight: 600; }
   .sec { max-width: 1120px; margin: 0 auto; padding: 64px 20px 20px; }
-  .sec > .over { margin-bottom: 10px; color: var(--brand); }
+  .sec > .over { margin-bottom: 10px; color: var(--link); }
   .sec > h2 { font: 800 34px/1.2 var(--font); letter-spacing: -.04em; margin-bottom: 26px; }
   .feats { border-top: 1.5px solid var(--ink); counter-reset: f; }
   .feat { counter-increment: f; display: grid; grid-template-columns: 64px 1fr 1.4fr; gap: 24px; padding: 26px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
@@ -71,7 +71,7 @@
   .feat p { color: var(--ink-2); font-size: 15px; margin: 0; }
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; counter-reset: s; border-top: 1px solid var(--line); }
   .steps div { counter-increment: s; padding: 18px 20px 24px 0; font-size: 15px; color: var(--ink-2); }
-  .steps div::before { content: "0" counter(s); display: block; font: 300 40px/1 var(--font); letter-spacing: -.04em; color: var(--brand); margin-bottom: 12px; }
+  .steps div::before { content: "0" counter(s); display: block; font: 300 40px/1 var(--font); letter-spacing: -.04em; color: var(--link); margin-bottom: 12px; }
   .safety { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; border-top: 1px solid var(--line); }
   .safety > div { padding: 22px 0; border-bottom: 1px solid var(--line); }
   .safety h3::before { content: "—"; color: var(--ink-3); font-weight: 300; margin-right: 10px; }
@@ -79,7 +79,7 @@
   .faq details:first-of-type { border-top: 1px solid var(--line); }
   .faq summary { cursor: pointer; font-weight: 700; font-size: 16px; list-style: none; display: flex; justify-content: space-between; }
   .faq summary::-webkit-details-marker { display: none; }
-  .faq summary::after { content: "+"; font-weight: 300; font-size: 22px; line-height: 1; color: var(--brand); }
+  .faq summary::after { content: "+"; font-weight: 300; font-size: 22px; line-height: 1; color: var(--link); }
   .faq details[open] summary::after { content: "−"; }
   .faq p { color: var(--ink-2); margin: 10px 0 0; }
   @media (max-width: 480px) { .topbar-simple .ghost { display: none; } }
