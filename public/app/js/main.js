@@ -149,35 +149,79 @@ function picturePicker(st, initial) {
   return box;
 }
 
+/**
+ * Baby form. Editing: one baby, onSave(body). Adding: 한 명 / 쌍둥이 / 세쌍둥이 in one go — shared birthday,
+ * each baby with its own name, picture, sex and birth weight; onSave(body) runs once per baby, then opts.done(bodies).
+ * A baby already saved is not sent again if a later one fails and the parent taps the button again.
+ */
 export function babyForm(initial = {}, onSave, opts = {}) {
-  const st = { gender: initial.gender || '', born: initial.birth_date ? 'born' : initial.due_date ? 'due' : 'born', premature: !!initial.premature,
-    avatar: initial.avatar || (initial.id ? defaultAvatar(initial) : AVATARS[(S.me?.babies?.length || 0) % AVATARS.length]), photo_id: initial.photo_id || '', photo_url: initial.photo_url || null };
-  const name = h('input', { type: 'text', value: initial.name || '', placeholder: '태명이나 이름', maxlength: 20 });
+  const adding = !initial.id;
+  const st = { count: 1, born: initial.birth_date || !initial.due_date ? 'born' : 'due', saved: [] };
   const birth = h('input', { type: 'date', value: initial.birth_date || '', max: kstDate() });
   const due = h('input', { type: 'date', value: initial.due_date || '' });
-  const bw = h('input', { type: 'number', inputmode: 'numeric', placeholder: '예: 3200', value: initial.birth_weight_g || '' });
-  const al = h('input', { type: 'text', placeholder: '예: 우유, 달걀 (쉼표로 구분)', value: (initial.allergies || []).join(', ') });
-  const prem = h('input', { type: 'checkbox', checked: st.premature || null });
-  const birthWrap = h('div');
-  const drawBirth = () => { clear(birthWrap).append(st.born === 'born'
-    ? h('div', null, field('생년월일', birth), field('출산 예정일 (이른둥이면 교정 연령 계산에 써요)', due), h('label', { class: 'check' }, prem, '37주 이전에 태어났어요 (교정 연령으로 보기)'), field('출생 체중 (g)', bw))
-    : field('출산 예정일', due, '태어나면 생년월일을 입력해 주세요. 접종 일정은 그때 만들어져요.')); };
-  drawBirth();
-  const save = busy(async () => {
-    const body = { avatar: st.avatar, photo_id: st.photo_id || '', name: name.value.trim(), gender: st.gender || null, allergies: al.value, birth_date: st.born === 'born' ? birth.value || null : null, due_date: due.value || null, premature: prem.checked, birth_weight_g: bw.value ? Number(bw.value) : null };
-    if (!body.name) throw new Error('이름(태명)을 입력해 주세요.');
-    if (st.born === 'born' && !body.birth_date) throw new Error('생년월일을 입력해 주세요.');
-    if (st.born === 'due' && !body.due_date) throw new Error('출산 예정일을 입력해 주세요.');
-    await onSave(body);
+  const prem = h('input', { type: 'checkbox', checked: initial.premature ? true : null });
+  const base = S.me?.babies?.length || 0;
+  const kids = [0, 1, 2].map((n) => {
+    const src = n === 0 ? initial : {};
+    return {
+      gender: src.gender || '',
+      pic: { avatar: src.avatar || (src.id ? defaultAvatar(src) : AVATARS[(base + n) % AVATARS.length]), photo_id: src.photo_id || '', photo_url: src.photo_url || null },
+      name: h('input', { type: 'text', value: src.name || '', placeholder: '태명이나 이름', maxlength: 20 }),
+      bw: h('input', { type: 'number', inputmode: 'numeric', placeholder: '예: 3200', value: src.birth_weight_g || '' }),
+      al: h('input', { type: 'text', placeholder: '예: 우유, 달걀 (쉼표로 구분)', value: (src.allergies || []).join(', ') }),
+      src,
+    };
   });
+  const ORD = ['첫째', '둘째', '셋째'];
+  const kidsWrap = h('div');
+  const drawKids = () => {
+    clear(kidsWrap).append(...kids.slice(0, st.count).map((k, n) => {
+      const sex = h('div', { class: 'field' }, h('span', { class: 'flabel' }, '성별 (또래 비교에 써요)'), seg([['F', '여아'], ['M', '남아'], ['', '선택 안 함']], k.gender, (v) => { k.gender = v; }));
+      const parts = [picturePicker(k.pic, k.src), field(st.count > 1 ? `${ORD[n]} 이름` : '아기 이름', k.name), sex,
+        st.born === 'born' ? field('출생 체중 (g, 몰라도 돼요)', k.bw) : null, field('알레르기 (있다면)', k.al)];
+      return st.count > 1 ? h('div', { class: 'card kid-card' }, h('div', { class: 'over', style: { marginBottom: '10px' } }, `${ORD[n]} 아기`), ...parts) : h('div', null, ...parts);
+    }));
+  };
+  const dueWrap = h('div');
+  const drawDue = () => clear(dueWrap).append(st.born === 'born' && prem.checked ? field('원래 출산 예정일', due, '이른둥이는 예정일 기준 나이(교정 연령)로 발달을 비교해요.') : '');
+  prem.onchange = drawDue;
+  const birthWrap = h('div');
+  const drawBirth = () => {
+    clear(birthWrap).append(st.born === 'born'
+      ? h('div', null, field(st.count > 1 ? '생년월일 (함께 태어났어요)' : '생년월일', birth), h('label', { class: 'check' }, prem, '37주 전에 태어난 이른둥이예요'), dueWrap)
+      : field('출산 예정일', due, '태어나면 생년월일로 바꿔 주세요. 접종 일정은 그때 만들어져요.'));
+    drawDue();
+  };
+  drawBirth(); drawKids();
+  const save = busy(async () => {
+    const bodies = kids.slice(0, st.count).map((k) => ({
+      avatar: k.pic.avatar, photo_id: k.pic.photo_id || '', name: k.name.value.trim(), gender: k.gender || null, allergies: k.al.value,
+      birth_date: st.born === 'born' ? birth.value || null : null,
+      due_date: st.born === 'due' || prem.checked ? due.value || null : null,
+      premature: st.born === 'born' && prem.checked, birth_weight_g: st.born === 'born' && k.bw.value ? Number(k.bw.value) : null,
+    }));
+    bodies.forEach((b, n) => { if (!b.name) throw new Error(st.count > 1 ? `${ORD[n]} 아기 이름(태명)을 입력해 주세요.` : '이름(태명)을 입력해 주세요.'); });
+    if (st.born === 'born' && !birth.value) throw new Error('생년월일을 입력해 주세요.');
+    if (st.born === 'born' && prem.checked && !due.value) throw new Error('원래 출산 예정일을 입력해 주세요.');
+    if (st.born === 'due' && !due.value) throw new Error('출산 예정일을 입력해 주세요.');
+    if (!adding) return onSave(bodies[0]);
+    for (let n = 0; n < bodies.length; n++) {
+      if (st.saved[n]) continue;
+      await onSave(bodies[n]);
+      st.saved[n] = true;
+    }
+    st.saved = [];
+    if (opts.done) await opts.done(bodies);
+  });
+  const ctaText = () => !adding ? '저장' : st.count > 1 ? `아기 ${st.count}명 등록하기` : (opts.cta || '아기 등록하기');
+  const cta = h('button', { class: 'btn primary block', style: { minHeight: '52px' }, onclick: save }, ctaText());
   return h('div', null,
-    picturePicker(st, initial),
-    field('아기 이름', name),
-    h('div', { style: { margin: '0 0 12px' } }, seg([['born', '태어났어요'], ['due', '아직 뱃속이에요']], st.born, (v) => { st.born = v; drawBirth(); })),
+    adding && opts.multi !== false ? h('div', { class: 'field' }, h('span', { class: 'flabel' }, '한 번에 등록할 아기'),
+      seg([[1, '한 명'], [2, '쌍둥이'], [3, '세쌍둥이']], st.count, (v) => { st.count = Number(v); drawBirth(); drawKids(); cta.textContent = ctaText(); })) : null,
+    h('div', { class: 'field', style: { marginTop: '4px' } }, h('span', { class: 'flabel' }, '태어났나요?'), seg([['born', '태어났어요'], ['due', '아직 뱃속이에요']], st.born, (v) => { st.born = v; drawBirth(); drawKids(); })),
     birthWrap,
-    h('div', { class: 'field' }, h('span', { style: { display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--ink-2)', marginBottom: '4px' } }, '성별 (또래 비교에 써요)'), seg([['F', '여아'], ['M', '남아'], ['', '선택 안 함']], st.gender, (v) => { st.gender = v; })),
-    field('알레르기 (있다면)', al),
-    h('button', { class: 'btn primary block', style: { minHeight: '50px' }, onclick: save }, initial.id ? '저장' : (opts.cta || '아기 등록하기')));
+    kidsWrap,
+    cta);
 }
 
 function onboarding() {
@@ -186,7 +230,7 @@ function onboarding() {
     welcomeArt(),
     h('h2', null, '아기를 소개해 주세요'),
     h('p', { class: 'muted' }, '생년월일을 넣으면 국가예방접종·영유아검진 일정을 자동으로 만들어 드려요.'),
-    babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); moreBabies(body); }, { cta: '아기 등록하기' }),
+    babyForm({}, (body) => api('/api/babies', { body }), { done: async (bodies) => { await loadMe(); moreBabies(bodies[bodies.length - 1]); } }),
     h('div', { class: 'or' }, '또는'),
     h('button', { class: 'btn block', onclick: () => joinScreen('') }, '가족에게 받은 초대 코드가 있어요'),
     h('p', { class: 'center', style: { marginTop: '18px' } }, h('button', { class: 'linkbtn', onclick: () => { setTokens(null); location.reload(); } }, '로그아웃')),
@@ -216,7 +260,7 @@ function addAnother(last, twin) {
     h('button', { class: 'btn small', onclick: () => moreBabies(last) }, '← 뒤로'),
     h('h2', { style: { marginTop: '14px' } }, twin ? '쌍둥이를 소개해 주세요' : '형제·자매를 소개해 주세요'),
     h('p', { class: 'muted' }, twin ? '생일은 먼저 등록한 아기와 같게 넣어 두었어요. 이름과 사진만 바꿔 주세요.' : '이미 자란 아이도 생년월일을 넣으면 접종·검진 일정이 만들어져요.'),
-    babyForm(init, async (body) => { await api('/api/babies', { body }); await loadMe(); moreBabies(body); }, { cta: '이 아기도 등록하기' })));
+    babyForm(init, (body) => api('/api/babies', { body }), { cta: '이 아기도 등록하기', multi: !twin, done: async (bodies) => { await loadMe(); moreBabies(bodies[bodies.length - 1]); } })));
 }
 
 function joinScreen(code) {

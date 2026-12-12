@@ -55,7 +55,7 @@ function partnerBox() {
 async function babies(el, id) {
   if (id === 'new') {
     el.append(h('a', { class: 'btn small', href: '#more/babies' }, '← 아기 정보'), h('h3', { style: { margin: '12px 0' } }, '아기 추가'),
-      babyForm({}, async (body) => { await api('/api/babies', { body }); await loadMe(); toast(`${body.name} 정보를 등록했어요. 접종 일정도 준비했어요.`); location.hash = '#today'; }));
+      babyForm({}, (body) => api('/api/babies', { body }), { done: async (bodies) => { await loadMe(); toast(`${bodies.map((b) => b.name).join(', ')} 정보를 등록했어요. 접종 일정도 준비했어요.`); location.hash = '#today'; } }));
     return;
   }
   if (id) {

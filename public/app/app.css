@@ -350,3 +350,6 @@ button.li { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; back
 :root[data-theme="night"] .btn.apple { box-shadow: inset 0 0 0 1px #3a3a3a; }
 :root[data-theme="night"] .hero.live, :root[data-theme="night"] .care.live, :root[data-theme="night"] .welcome { box-shadow: inset 0 0 0 1px #2a2a2a; }
 :root[data-theme="night"] .fab { box-shadow: 0 8px 20px rgba(0, 0, 0, .6); }
+.flabel { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
+.kid-card { margin: 0 0 14px; padding: 18px 16px 4px; }
+.kid-card .pic-pick { margin-top: 0; }
