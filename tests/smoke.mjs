@@ -153,6 +153,9 @@ check('phone masked in post', !JSON.stringify(r.j).includes('9999-8888'), r.j);
 r = await api('POST', `/api/community/posts/${PID}/comments`, { body: '좋은 정보 감사해요' }, B); check('comment', r.s === 200, r.j);
 r = await api('POST', '/api/report', { target_type: 'post', target_id: PID, reason: 'spam' }, C); check('report post', r.s === 200, r.j);
 
+r = await api('GET', `/api/stats?baby_id=${BABY}&from=2000-01-01&to=2999-01-01`, undefined, A); check('stats: range capped at 62 days, not past today', r.s === 200 && r.j.days?.length === 62 && r.j.days.at(-1).date <= new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), r.j.days?.length);
+r = await api('GET', `/api/stats?baby_id=${BABY}`, undefined, A); check('stats: default last 7 days with totals', r.s === 200 && r.j.days?.length === 7 && r.j.days.some((d) => d.feeds > 0), r.j);
+r = await api('GET', `/api/stats?baby_id=${BABY}`, undefined, C); check('stats: other family blocked', r.s >= 400 && r.s < 500, r.j);
 console.log('AI 베이비시터 · 24시간 알림');
 r = await api('GET', '/api/sitter?baby_id=' + BABY, undefined, A); check('sitter todos', r.s === 200 && Array.isArray(r.j.todos) && Array.isArray(r.j.analysis) && r.j.briefing?.title && r.j.alerts?.on === true, r.j);
 r = await api('GET', '/api/sitter?baby_id=' + BABY, undefined, C); check('sitter: other family blocked', r.s >= 400 && r.s < 500 && !r.j.todos, r.j);

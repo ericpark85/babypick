@@ -204,6 +204,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Patch, ["api", "care", id]) => care::update(cx, u, id, body(&mut req).await?).await,
         (Method::Delete, ["api", "care", id]) => care::delete(cx, u, id).await,
         (Method::Get, ["api", "summary"]) => care::summary(cx, u, q).await,
+        (Method::Get, ["api", "stats"]) => care::stats(cx, u, q).await,
         (Method::Get, ["api", "growth"]) => {
             u.no_helper()?;
             care::growth(cx, u, q).await

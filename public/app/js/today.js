@@ -118,7 +118,7 @@ function quickNav() {
   const go = (href, ic, label) => h('a', { href, class: 'qn' }, catIcon(ic), label);
   return h('nav', { class: 'quick-nav', 'aria-label': '바로가기' },
     go('#feedlog', ['feed', 'bottle'], '수유일지'),
-    go('#weekly', ['grow', 'note'], '주간 리포트'),
+    go('#weekly', ['grow', 'note'], '육아 리포트'),
     go('#info/meals', ['food', 'bowl'], '추천 식단'),
     go('#growth', ['grow', 'ruler'], '성장 그래프'),
     go('#calendar', ['health', 'doctor'], '접종 일정'),

@@ -309,6 +309,92 @@ pub fn feed_rhythm(at: &[i64]) -> Option<i64> {
 }
 
 /// Totals for one KST day plus a 7-day series.
+/// Per-day totals for `n` KST days starting at `first` (rows ascending; `t` = now, for sleep still going).
+/// Used by the 일간·주간·월간 views of 수유일지 and the 육아 리포트.
+pub fn day_rows(rows: &[Value], first: i64, n: i64, t: i64) -> Vec<Value> {
+    let mut days: Vec<Value> = (0..n)
+        .map(|k| json!({ "date": fmt_date(first + k), "feeds": 0, "feed_ml": 0, "breast_min": 0, "pump_ml": 0, "pee": 0, "poo": 0, "sleep_min": 0, "max_temp": null, "food_n": 0, "food_g": 0, "feed_gap": null }))
+        .collect();
+    let mut feed_at: Vec<Vec<i64>> = vec![vec![]; n as usize];
+    for r in rows {
+        let cat = s(r, "category");
+        let v = pj(r, "value_json");
+        let at = i(r, "logged_at");
+        if cat == "SLEEP" {
+            let e = oi(r, "end_at").unwrap_or(t).min(t);
+            for k in 0..n {
+                let (ds, de) = (kst_ms(first + k, 0, 0), kst_ms(first + k + 1, 0, 0));
+                let ov = (e.min(de) - at.max(ds)).max(0) / MIN;
+                if ov > 0 {
+                    let cur = i(&days[k as usize], "sleep_min");
+                    days[k as usize]["sleep_min"] = json!(cur + ov);
+                }
+            }
+            continue;
+        }
+        let d = kst_day(at) - first;
+        if !(0..n).contains(&d) {
+            continue;
+        }
+        let dd = &mut days[d as usize];
+        match cat.as_str() {
+            "FEEDING" => {
+                dd["feeds"] = json!(i(dd, "feeds") + 1);
+                dd["feed_ml"] = json!(i(dd, "feed_ml") + i(&v, "ml"));
+                dd["breast_min"] = json!(i(dd, "breast_min") + i(&v, "minutes"));
+                feed_at[d as usize].push(at);
+            }
+            "PUMP" => dd["pump_ml"] = json!(i(dd, "pump_ml") + i(&v, "ml")),
+            "DIAPER" => {
+                if b(&v, "pee") {
+                    dd["pee"] = json!(i(dd, "pee") + 1);
+                }
+                if b(&v, "poo") {
+                    dd["poo"] = json!(i(dd, "poo") + 1);
+                }
+            }
+            "TEMP" => {
+                let c = f(&v, "c");
+                if of(dd, "max_temp").map(|m| c > m).unwrap_or(true) {
+                    dd["max_temp"] = json!(c);
+                }
+            }
+            "BABY_FOOD" => {
+                dd["food_n"] = json!(i(dd, "food_n") + 1);
+                dd["food_g"] = json!(i(dd, "food_g") + i(&v, "amount"));
+            }
+            _ => {}
+        }
+    }
+    for (k, at) in feed_at.iter().enumerate() {
+        let gaps: Vec<i64> = at.windows(2).map(|w| (w[1] - w[0]) / MIN).filter(|g| (20..=360).contains(g)).collect();
+        if !gaps.is_empty() {
+            days[k]["feed_gap"] = json!(gaps.iter().sum::<i64>() / gaps.len() as i64);
+        }
+    }
+    days
+}
+
+/// GET /api/stats?baby_id=&from=YYYY-MM-DD&to=YYYY-MM-DD (at most 62 days, not past today)
+pub async fn stats(cx: &Cx, u: &User, q: Value) -> R<Response> {
+    let bb = baby(cx, u, os(&q, "baby_id")).await?;
+    let today = today_kst();
+    let to = os(&q, "to").and_then(|d| parse_date(&d)).unwrap_or(today).min(today);
+    let mut from = os(&q, "from").and_then(|d| parse_date(&d)).unwrap_or(to - 6).min(to);
+    from = from.max(to - 61);
+    if u.is_helper() {
+        from = from.max(today - 2);
+    }
+    let n = to - from + 1;
+    let rows = db::all(
+        &cx.db,
+        "SELECT category, value_json, logged_at, end_at FROM care_logs WHERE baby_id = ?1 AND deleted_at IS NULL AND logged_at >= ?2 AND logged_at < ?3 ORDER BY logged_at LIMIT 8000",
+        a![s(&bb, "id"), kst_ms(from, 0, 0) - DAY, kst_ms(to + 1, 0, 0)],
+    )
+    .await?;
+    ok(json!({ "from": fmt_date(from), "to": fmt_date(to), "days": day_rows(&rows, from, n, now()) }))
+}
+
 pub async fn summary_value(cx: &Cx, bb: &Value, day: i64) -> R<Value> {
     let start = kst_ms(day - 6, 0, 0);
     let end = kst_ms(day + 1, 0, 0);
@@ -882,6 +968,32 @@ fn guess_daily(name: &str, unit: &str) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn range_day_rows() {
+        use serde_json::json;
+        let first = 20400;
+        let at = |d: i64, h: i64| crate::util::kst_ms(first + d, h, 0);
+        let row = |c: &str, v: serde_json::Value, t: i64, e: Option<i64>| json!({ "category": c, "value_json": v.to_string(), "logged_at": t, "end_at": e });
+        let rows = vec![
+            row("SLEEP", json!({}), at(0, 22), Some(at(1, 6))),
+            row("FEEDING", json!({"ml": 100}), at(1, 7), None),
+            row("FEEDING", json!({"ml": 120}), at(1, 10), None),
+            row("PUMP", json!({"ml": 80}), at(1, 11), None),
+            row("BABY_FOOD", json!({"amount": 60}), at(2, 12), None),
+            row("DIAPER", json!({"pee": true, "poo": true}), at(2, 13), None),
+        ];
+        let d = super::day_rows(&rows, first, 3, at(3, 0));
+        assert_eq!(d.len(), 3);
+        assert_eq!(d[0]["sleep_min"], 120);
+        assert_eq!(d[1]["sleep_min"], 360);
+        assert_eq!(d[1]["feeds"], 2);
+        assert_eq!(d[1]["feed_ml"], 220);
+        assert_eq!(d[1]["feed_gap"], 180);
+        assert_eq!(d[1]["pump_ml"], 80);
+        assert_eq!(d[2]["food_n"], 1);
+        assert_eq!(d[2]["poo"], 1);
+    }
+
     use super::*;
 
     #[test]
