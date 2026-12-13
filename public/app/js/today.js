@@ -1,5 +1,5 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, uploadImage, babyAvatar } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, choosePhoto, uploadImage, babyAvatar } from './core.js';
 import { needBaby, render, loadMe } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
@@ -287,7 +287,64 @@ function hero(b, sm, reload, redraw, wake) {
     sub = '먹인 뒤에 아래 ‘수유’를 한 번만 눌러 주세요.';
     acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '첫 수유 기록하기'), ask];
   }
-  return h('div', { class: 'hero' + (bt || sm.sleeping_since ? ' live' : '') }, h('div', { class: 'hi' }, hi), big, h('div', { class: 'sub' }, sub), h('div', { class: 'acts' }, ...acts));
+  return h('div', { class: 'hero' + (bt || sm.sleeping_since ? ' live' : '') }, h('div', { class: 'hi' }, hi), big, h('div', { class: 'sub' }, sub), h('div', { class: 'acts' }, ...acts),
+    quickRec(reload, redraw));
+}
+
+// 빠른 기록: the four records parents reach for most, one tap from the top of the screen
+function quickRec(reload, redraw) {
+  const q = (ic, label, fn) => h('button', { type: 'button', class: 'qr', onclick: fn }, catIcon(ic), h('span', null, label));
+  return h('div', { class: 'quick-rec', role: 'group', 'aria-label': '빠른 기록' },
+    q(['feed', 'bottle'], '수유', () => feedSheet(null, reload, redraw)),
+    q(['diaper', 'diaper'], '대소변', () => diaperSheet(reload)),
+    q(['health', 'doctor'], '접종', busy(() => vaccineSheet(reload))),
+    q(['health', 'thermo'], '건강', () => healthSheet(reload).catch(fail)));
+}
+
+// 접종 기록: this baby's vaccinations that are due, late or coming up; tap one to mark it given
+export async function vaccineSheet(reload) {
+  const b = S.baby;
+  const cal = await import('./calendar.js');
+  const { row } = cal;
+  const r = await api(`/api/schedules?baby_id=${b.id}&from=${Date.now() - 400 * 86400e3}&to=${Date.now() + 75 * 86400e3}`);
+  const all = (r.schedules || []).filter((s) => s.type === 'VACCINE');
+  const open = all.filter((s) => !s.is_completed).sort((a, c) => (c.overdue ? 1 : 0) - (a.overdue ? 1 : 0) || a.start_at - c.start_at);
+  const done = all.filter((s) => s.is_completed).sort((a, c) => (c.completed_at || 0) - (a.completed_at || 0)).slice(0, 3);
+  const again = () => { reload?.(); };
+  sheet('접종 기록', (close) => {
+    const pick = (s) => { close(); cal.detail(s, () => { again(); vaccineSheet(reload).catch(fail); }); };
+    // the calendar row opens its own detail on tap; catch the tap first so this sheet closes and only one opens
+    const list = (arr) => {
+      const box = h('div', { class: 'list vac-list' }, ...arr.map((s) => { const el = row(s, again); el.dataset.i = all.indexOf(s); return el; }));
+      box.addEventListener('click', (e) => { const el = e.target.closest('.sched'); if (!el) return; e.stopPropagation(); pick(all[+el.dataset.i]); }, true);
+      return box;
+    };
+    return h('div', null,
+      h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '13.5px' } }, open.length ? '맞힌 접종을 눌러 날짜와 함께 완료로 표시해 주세요. 다음 차수 일정은 간격에 맞춰 자동으로 옮겨져요.' : '지금 맞힐 접종이 없어요.'),
+      open.length ? list(open.slice(0, 6)) : null,
+      open.length > 6 ? h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '8px 2px 0' } }, `${open.length - 6}건 더 있어요. 전체 접종 일정에서 볼 수 있어요.`) : null,
+      done.length ? h('div', { class: 'sec-h', style: { marginTop: '14px' } }, h('h3', null, '최근에 맞힌 접종')) : null,
+      done.length ? list(done) : null,
+      h('div', { class: 'actions' },
+        h('a', { class: 'btn', href: '#calendar', onclick: close }, '전체 접종 일정'),
+        h('button', { class: 'btn primary', onclick: () => { close(); cal.editSheet({ type: 'VACCINE', title: '' }, again); } }, icon('plus'), '다른 접종 추가')));
+  });
+}
+
+// 건강 기록: one menu for the health records that are otherwise spread over the screen
+export async function healthSheet(reload) {
+  const cal = await import('./calendar.js');
+  sheet('건강 기록', (close) => {
+    const go = (fn) => () => { close(); fn(); };
+    const item = (ic, t, sub, fn) => h('button', { type: 'button', class: 'li health-pick', onclick: go(fn) }, catIcon(ic), h('div', { class: 'x' }, h('b', null, t), h('small', { class: 'muted' }, sub)), h('span', { class: 'muted' }, '›'));
+    return h('div', { class: 'list' },
+      item(['health', 'thermo'], '체온', '잰 체온과 시간을 적어요', () => tempSheet(reload)),
+      item(['health', 'pill'], '약', '먹인 약 이름과 양', () => medSheet(reload)),
+      item(['grow', 'ruler'], '키·몸무게', '성장 그래프에 함께 그려져요', () => growthSheet(reload)),
+      item(['health', 'doctor'], '병원 진료', '다녀온 진료나 예약을 일정에 남겨요', () => cal.editSheet({ type: 'HOSPITAL', title: '' }, reload)),
+      item(['grow', 'note'], '증상 메모', '기침·콧물·발진처럼 지켜볼 것을 적어요', () => noteSheet(reload)),
+      item(['health', 'doctor'], '진료용 요약', '의사 선생님께 보여 줄 최근 기록 정리', () => { location.hash = '#reports'; }));
+  });
 }
 
 function tempMeaning(c) {
@@ -347,8 +404,16 @@ function amountPicker(initial, step, presets, unit, max, opt = {}) {
 
 // ---- photo input: read a bottle, bowl, thermometer, scale or paper log; the parent always checks before saving ----
 const SCAN_LABEL = { bottle: '젖병 눈금', food: '이유식', diaper: '기저귀', thermo: '체온계 화면', scale: '체중계 화면', sheet: '수유 기록지' };
+const SCAN_HINT = {
+  bottle: '젖병을 눈높이에 두고 눈금과 액체 높이가 함께 보이게 찍어 주세요. 읽은 ml를 채워 드려요.',
+  diaper: '기저귀를 펼쳐 밝은 곳에서 찍어 주세요. 색·묽기·양을 채워 드려요.',
+  thermo: '체온계 숫자가 또렷하게 보이게 찍어 주세요.',
+  scale: '체중계 숫자가 또렷하게 보이게 찍어 주세요.',
+  food: '그릇 전체가 보이게 위에서 찍어 주세요.',
+  sheet: '조리원·병원 수유 기록지를 반듯하게 펴서 찍어 주세요.',
+};
 export async function readPhoto(kind = 'auto') {
-  const f = await pickFile('image/*', kind === 'sheet' ? null : 'environment');
+  const f = await choosePhoto(SCAN_LABEL[kind] ? `${SCAN_LABEL[kind]} 사진` : '사진으로 기록', SCAN_HINT[kind] || '찍거나 고른 사진에서 값을 읽어 채워 드려요. 저장 전에 확인해 주세요.');
   if (!f) return null;
   const up = await uploadImage(f, 'image', kind === 'sheet' ? 1800 : 1280);
   toast('사진을 읽는 중이에요…');
@@ -364,7 +429,7 @@ function photoInput(kind, apply) {
     const r = await readPhoto(kind);
     if (!r) return;
     show(r);
-  }) }, icon('cam'), `${SCAN_LABEL[kind]} 찍어서 입력`);
+  }) }, icon('cam'), `${SCAN_LABEL[kind]} 사진으로 입력`);
   const show = (r) => {
     st.r = r;
     const said = r.empty ? '읽지 못했어요' : apply(r);

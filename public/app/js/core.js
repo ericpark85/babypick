@@ -176,6 +176,7 @@ window.addEventListener('popstate', () => {
   const level = history.state?.bpSheet || 0;
   for (const s of openSheets.slice().reverse()) if (s.id > level) s.close(true);
 });
+let pendingBack = null;
 export function sheet(title, content, opts = {}) {
   const bg = h('div', { class: 'sheet-bg' });
   const id = ++sheetSeq;
@@ -188,7 +189,8 @@ export function sheet(title, content, opts = {}) {
     openSheets.splice(openSheets.indexOf(rec), 1);
     if (fromPop !== true) {
       const href = location.href;
-      setTimeout(() => { if (location.href === href && history.state?.bpSheet === id) history.back(); }, 0);
+      // wait a tick: a sheet opened right after this one closes takes over this history entry instead
+      pendingBack = { id, t: setTimeout(() => { pendingBack = null; if (location.href === href && history.state?.bpSheet === id) history.back(); }, 0) };
     }
     opts.onClose?.();
   };
@@ -202,7 +204,11 @@ export function sheet(title, content, opts = {}) {
   document.addEventListener('keydown', esc);
   document.body.append(bg);
   openSheets.push(rec);
-  history.pushState({ ...(history.state || {}), bpSheet: id }, '');
+  if (pendingBack && history.state?.bpSheet === pendingBack.id) {
+    clearTimeout(pendingBack.t);
+    history.replaceState({ ...history.state, bpSheet: id }, '');
+  } else history.pushState({ ...(history.state || {}), bpSheet: id }, '');
+  pendingBack = null;
   // no keyboard popping up unless the sheet is about typing (one-handed use)
   if (opts.focus) setTimeout(() => bg.querySelector('input[type=text],input:not([type]),textarea')?.focus?.(), 60);
   return () => close();
@@ -282,11 +288,32 @@ export async function uploadAudio(blob) {
   const data = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
   return api('/api/media', { body: { data: data.split(',')[1], mime: blob.type || 'audio/webm', kind: 'audio' } });
 }
+// Resolves with the chosen file, or null when the picker is closed without one (so busy buttons come back).
 export function pickFile(accept = 'image/*', capture) {
   return new Promise((res) => {
+    let done = false;
     const i = h('input', { type: 'file', accept, capture: capture || null, style: { display: 'none' } });
-    i.onchange = () => { res(i.files[0] || null); i.remove(); };
+    const finish = (f) => { if (done) return; done = true; res(f); i.remove(); window.removeEventListener('focus', onFocus); };
+    i.onchange = () => finish(i.files[0] || null);
+    i.addEventListener('cancel', () => finish(null));
+    // browsers without the cancel event: the page gets focus back when the picker closes
+    const onFocus = () => setTimeout(() => { if (!i.files?.length) finish(null); }, 4000);
+    if (!('oncancel' in i)) window.addEventListener('focus', onFocus);
     document.body.append(i); i.click();
+  });
+}
+/** Ask: take a photo now (camera) or pick one from the album. Resolves with a file or null. */
+export function choosePhoto(title = '사진 넣기', hint) {
+  return new Promise((res) => {
+    let picked = false;
+    sheet(title, (close) => {
+      const go = (capture) => () => { picked = true; close(); pickFile('image/*', capture).then(res); };
+      return h('div', null,
+        hint ? h('p', { class: 'muted', style: { margin: '0 0 12px', fontSize: '13.5px' } }, hint) : null,
+        h('div', { class: 'photo-choice' },
+          h('button', { type: 'button', class: 'btn primary', onclick: go('environment') }, icon('cam'), '지금 찍기'),
+          h('button', { type: 'button', class: 'btn', onclick: go(null) }, icon('image'), '앨범에서 고르기')));
+    }, { onClose: () => { if (!picked) res(null); } });
   });
 }
 
@@ -331,6 +358,7 @@ const I = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   cam: '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8.5 8.5"/>',
   send: '<path d="M4 12 20 4l-6 16-2.5-6.5z"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
   back: '<path d="M15 5 8 12l7 7"/>',

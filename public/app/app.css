@@ -493,3 +493,15 @@ body.sitter-on main.view { padding-bottom: 0; }
 .todo-card.compact .todo { padding: 6px 0; }
 .todo-card.compact .push-nudge { margin-top: 6px; padding: 8px 10px; }
 .insights { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.55; color: var(--ink); }
+
+/* ---- 빠른 기록 (hero) ---- */
+.quick-rec { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+.quick-rec .qr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 8px 4px; border: 0; border-radius: 16px; background: var(--brand-soft); color: var(--brand-ink); font: 700 13.5px var(--font); letter-spacing: -.02em; cursor: pointer; }
+.quick-rec .qr .ic { width: 24px; height: 24px; color: inherit; }
+.quick-rec .qr:active { transform: scale(.96); }
+.health-pick { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.health-pick .ic { width: 24px; height: 24px; flex: none; color: var(--ink-2); }
+.vac-list .sched { padding: 10px 4px; }
+.photo-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.photo-choice .btn { min-height: 56px; font-size: 15px; gap: 8px; }
+.photo-choice .btn svg { width: 22px; height: 22px; }

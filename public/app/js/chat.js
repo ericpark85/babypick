@@ -1,6 +1,6 @@
 // AI베베 — the chat helper, opened from the floating button on every screen (and from links to #chat).
 // Chat-to-log, voice (record → STT → answer → optional TTS), photo modes, editable result cards.
-import { S, api, h, clear, toast, fail, busy, field, sheet, saveLog, icon, hm, md, kstDate, kstMs, pickFile, uploadImage, uploadAudio, confirmSheet, bebeSvg, emit } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, saveLog, icon, hm, md, kstDate, kstMs, pickFile, uploadImage, uploadAudio, confirmSheet, bebeSvg, emit, choosePhoto } from './core.js';
 
 const SUGGEST = ['방금 분유 140 먹었어', '열이 38도인데 어떻게 해?', '이번 주 이유식 식단 짜줘', '다음 접종 언제야?', '근처 야간 소아과 알려줘', '이번 주 기록 요약해줘', '다음 주 화요일 오후 3시 소아과 예약 등록해줘'];
 
@@ -124,15 +124,15 @@ export function mountChat(el, opts = {}) {
   function photoMenu() {
     sheet('사진으로 할 일', (close) => h('div', { class: 'list' },
       h('button', { class: 'li', onclick: busy(async () => {
-        close();
         const { photoRecord } = await import('./today.js');
+        close();
         await photoRecord();
       }) }, h('span', { class: 'x' }, h('b', null, '찍어서 기록하기'), h('small', { class: 'muted' }, '젖병 눈금·이유식·기저귀·체온계·체중계·수유 기록지를 읽어 기록 칸을 채워 드려요.')), h('span', { class: 'chev' }, '›')),
       ...[['ocr', '안내문·예약표로 일정 등록', '조리원·병원 일정표를 찍으면 날짜를 찾아 드려요. 불확실한 날짜는 노랗게 표시해요.'],
         ['symptom', '아기 상태 사진 보여주기', '발진·피부 등. 진단이 아닌 관찰 정보로만 안내해요.']].map(([mode, t, d]) =>
         h('button', { class: 'li', onclick: busy(async () => {
           close();
-          const f = await pickFile('image/*', mode === 'ocr' ? null : 'environment'); if (!f) return;
+          const f = await choosePhoto(mode === 'ocr' ? '안내문·예약표 사진' : '아기 상태 사진', mode === 'ocr' ? '글자가 잘 보이게 반듯하게 찍거나, 받은 사진을 골라 주세요.' : '밝은 곳에서 가까이 찍거나 앨범에서 골라 주세요.'); if (!f) return;
           const up = await uploadImage(f, 'image', mode === 'ocr' ? 1800 : 1280);
           await send({ text: input.value, image_id: up.id, image_url: up.url, mode });
         }) }, h('span', { class: 'x' }, h('b', null, t), h('small', { class: 'muted' }, d)), h('span', { class: 'chev' }, '›')))));
