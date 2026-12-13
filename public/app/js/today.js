@@ -54,6 +54,7 @@ export async function today(el) {
         (b.age?.days ?? 999) < 100 ? '생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. ' : '처지거나 잘 먹지 않으면 진료를 받아 보세요. ',
         h('a', { href: '#local?filter=night&emergency=1' }, '야간·응급 소아과 보기'), ' · ', h('a', { href: 'tel:119' }, '119')) : null,
       hero(b, sm, load, redraw, wake),
+      todoBox,
       h('div', { class: 'cards' },
         btGet()
           ? careCard('feed', ['feed', 'breast'], '수유', h('span', { 'data-bt': 'T' }, clock(btSide(btGet(), 'T'))), '모유 먹는 중',
@@ -73,7 +74,6 @@ export async function today(el) {
           () => tempSheet(load), h('span', { class: 'go' }, icon('plus'), '재기'))),
       h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
         h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
-      todoBox,
       h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, 'AI베베에게 말로 적기 →')),
       h('div', { class: 'more-rec' },
         mini(['health', 'pill'], '약', () => medSheet(load)),
@@ -87,13 +87,6 @@ export async function today(el) {
       todays.length > shown.length ? h('button', { class: 'btn soft block', style: { marginTop: '8px' }, onclick: () => { showAll = true; redraw(); } }, `${todays.length - shown.length}개 더 보기`) : null,
       (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '일정 전체')) : null,
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
-      h('div', { class: 'sec-h' }, h('h3', null, '모아 보기')),
-      h('div', { class: 'shortcuts' },
-        h('a', { href: '#feedlog' }, catIcon(['feed', 'bottle']), '수유일지'),
-        h('a', { href: '#info/meals' }, catIcon(['food', 'bowl']), '추천 식단'),
-        h('a', { href: '#growth' }, catIcon(['grow', 'ruler']), '키·몸무게 그래프'),
-        h('a', { href: '#foods' }, catIcon(['food', 'bowl']), '이유식 첫 음식'),
-        h('a', { href: '#reports' }, catIcon(['health', 'doctor']), '병원 기록지')),
     );
   };
   await load();
@@ -117,7 +110,21 @@ function homeBar(mode) {
     }),
   }, babyAvatar(k, 28), h('span', null, k.name)))) : null;
   const modes = h('div', { class: 'mode-toggle' }, seg([['board', '대시보드'], ['sitter', 'AI 베이비시터']], mode, (v) => { localStorage.setItem('bp_home_mode', v); render(); }));
-  return h('div', { class: 'home-bar' }, kids, modes);
+  return h('div', null, h('div', { class: 'home-bar' }, kids, modes), quickNav());
+}
+
+// 바로가기: the screens parents open most, one swipeable row under the toggles (was "모아 보기" at the bottom)
+function quickNav() {
+  const go = (href, ic, label) => h('a', { href, class: 'qn' }, catIcon(ic), label);
+  return h('nav', { class: 'quick-nav', 'aria-label': '바로가기' },
+    go('#feedlog', ['feed', 'bottle'], '수유일지'),
+    go('#weekly', ['grow', 'note'], '주간 리포트'),
+    go('#info/meals', ['food', 'bowl'], '추천 식단'),
+    go('#growth', ['grow', 'ruler'], '성장 그래프'),
+    go('#calendar', ['health', 'doctor'], '접종 일정'),
+    go('#foods', ['food', 'bowl'], '이유식 첫 음식'),
+    go('#reports', ['health', 'doctor'], '병원 기록지'),
+    go('#logs', ['grow', 'note'], '지난 기록'));
 }
 
 // AI 베이비시터: the home screen becomes a chat. Say what happened ("방금 분유 120 먹었어") and it's recorded;
@@ -809,6 +816,6 @@ export async function logs(el) {
   const cats = h('div', { class: 'filters' });
   const drawCats = () => clear(cats).append(...[['', '전체'], ...Object.entries(CAT_LABEL)].map(([k, l]) => h('button', { class: st.cat === k ? 'on' : '', onclick: () => { st.cat = k; drawCats(); load().catch(fail); } }, l)));
   drawCats();
-  el.append(h('div', { class: 'row between', style: { marginBottom: '10px' } }, h('a', { class: 'btn small', href: '#today' }, '← 오늘'), h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => shift(-1) }, '‹'), dayInp, h('button', { class: 'btn small', onclick: () => shift(1) }, '›'))), cats, body);
+  el.append(h('div', { class: 'row between', style: { marginBottom: '10px' } }, h('a', { class: 'btn small', href: '#today' }, '← 홈'), h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => shift(-1) }, '‹'), dayInp, h('button', { class: 'btn small', onclick: () => shift(1) }, '›'))), cats, body);
   await load();
 }

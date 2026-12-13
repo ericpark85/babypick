@@ -514,3 +514,10 @@ body.sitter-on main.view { padding-bottom: 0; }
 .hero.live .ring .trk { stroke: var(--deep-line); }
 .hero.live .ring .bs, .hero.live .ring .n small { color: var(--on-deep-2); }
 .hero.live .quick-rec .qr { background: var(--deep-2); color: var(--on-deep); }
+
+/* ---- 바로가기 (홈 상단) ---- */
+.quick-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 12px; padding: 2px 16px 4px; scroll-snap-type: x proximity; }
+.quick-nav::-webkit-scrollbar { display: none; }
+.quick-nav .qn { flex: none; scroll-snap-align: start; display: flex; align-items: center; gap: 6px; padding: 8px 14px 8px 10px; border-radius: var(--pill); background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: 700 13.5px var(--font); letter-spacing: -.02em; text-decoration: none !important; white-space: nowrap; }
+.quick-nav .qn .ic { width: 20px; height: 20px; }
+.quick-nav .qn:active { transform: scale(.96); background: var(--line-2); }

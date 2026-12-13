@@ -282,7 +282,7 @@ function joinScreen(code) {
 // ---- shell --------------------------------------------------------------------------------------
 let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
 // 물어보기 moved to the AI베베 floating button; its tab became 육아정보 (식단·접종·소아과 in one place)
-const TABS = [['today', '오늘', 'today'], ['info', '육아정보', 'book'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
+const TABS = [['today', '홈', 'today'], ['info', '육아정보', 'book'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
 
 function start() {
   buildShell();

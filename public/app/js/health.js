@@ -18,7 +18,7 @@ export async function growth(el) {
     chartBox.append(chart(r.curves[st.kind], r.points, st.kind));
   };
   draw();
-  el.append(h('a', { class: 'btn small', href: '#today' }, '← 오늘'),
+  el.append(h('a', { class: 'btn small', href: '#today' }, '← 홈'),
     h('h3', { style: { margin: '12px 0 8px' } }, `${S.baby.name} 키·몸무게`),
     h('div', { style: { marginBottom: '10px' } }, seg(Object.entries(KINDS).map(([k, v]) => [k, v[0]]), 'weight', (v) => { st.kind = v; draw(); })),
     chartBox,
@@ -27,7 +27,7 @@ export async function growth(el) {
     h('div', { class: 'sec-h' }, h('h3', null, '측정 기록')),
     r.points.length ? h('div', { class: 'list' }, ...[...r.points].reverse().map((p) => h('div', { class: 'li' },
       h('div', { class: 'x' }, h('b', null, p.date), h('small', { class: 'muted' }, Object.entries(KINDS).filter(([k, v]) => p.value[v[2]] != null).map(([k, v]) => `${v[0]} ${p.value[v[2]]}${v[1]}${p.pct?.[k] != null ? ` (${peer(p.pct[k])})` : ''}`).join(' · ')))))) :
-      h('div', { class: 'list' }, h('div', { class: 'empty' }, '오늘 화면의 "키·몸무게" 버튼으로 키·몸무게를 기록해 보세요.')));
+      h('div', { class: 'list' }, h('div', { class: 'empty' }, '홈 화면의 "건강" → "키·몸무게"로 키·몸무게를 기록해 보세요.')));
 }
 
 // read a colour token, so the chart follows night mode
@@ -86,7 +86,7 @@ export async function foods(el) {
         statusChip(f),
         h('button', { class: 'btn small ghost', onclick: () => reactSheet(f, load) }, '반응')))) :
         h('div', { class: 'list' }, h('div', { class: 'empty' }, '이유식을 기록하면 새 재료마다 3일 관찰을 도와드려요.')));
-    clear(el).append(h('a', { class: 'btn small', href: '#today' }, '← 오늘'), h('h3', { style: { margin: '12px 0 8px' } }, '이유식 · 알레르기'), box);
+    clear(el).append(h('a', { class: 'btn small', href: '#today' }, '← 홈'), h('h3', { style: { margin: '12px 0 8px' } }, '이유식 · 알레르기'), box);
   };
   await load();
 }
@@ -106,7 +106,7 @@ export async function reports(el) {
   if (S.me.family_role === 'HELPER') { el.append(h('div', { class: 'notice warn' }, '도우미 권한으로는 병원 기록지를 볼 수 없어요.')); return; }
   const load = async () => {
     const r = await api('/api/reports');
-    clear(el).append(h('a', { class: 'btn small', href: '#today' }, '← 오늘'),
+    clear(el).append(h('a', { class: 'btn small', href: '#today' }, '← 홈'),
       h('h3', { style: { margin: '12px 0 4px' } }, '병원 기록지'),
       h('p', { class: 'muted' }, '최근 기록(수유·체온·약·응가 사진·궁금한 점)을 의사 선생님께 보여 줄 한 장으로 정리해요.'),
       h('div', { class: 'row', style: { marginBottom: '12px' } }, ...[3, 7, 14].map((d) => h('button', { class: 'btn' + (d === 7 ? ' primary' : ''), onclick: busy(async () => { const x = await api('/api/reports', { body: { baby_id: S.baby.id, days: d } }); location.href = '/report/#' + x.id; }) }, `최근 ${d}일`))),

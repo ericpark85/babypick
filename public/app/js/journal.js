@@ -30,7 +30,7 @@ export async function feedlog(el, route) {
     h('button', { class: 'btn small', 'aria-label': '다음날', disabled: st.day >= kstDate() ? true : null, onclick: () => shift(1) }, '›')));
   const reload = () => load().catch(() => {});
   el.append(
-    h('a', { class: 'btn small', href: '#today' }, '← 오늘'),
+    h('a', { class: 'btn small', href: '#today' }, '← 홈'),
     h('h2', { class: 'page-h', style: { marginTop: '12px' } }, '수유일지'),
     h('p', { class: 'muted', style: { margin: '-6px 0 12px' } }, `${b.name}가 먹은 것을 하루씩 모아 봐요. 분유·모유·유축·이유식이 함께 보여요.`),
     head, sumBox,
@@ -141,7 +141,7 @@ export async function weekly(el) {
   const b = S.baby;
   const [cur, prev] = await weekPair(b);
   el.append(
-    h('a', { class: 'btn small', href: '#today' }, '← 오늘'),
+    h('a', { class: 'btn small', href: '#today' }, '← 홈'),
     h('h2', { class: 'page-h', style: { marginTop: '12px' } }, `${b.name}의 육아 리포트`),
     h('div', { class: 'card report-card full' }, ...reportRows(cur, prev, true)),
     h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '10px 2px' } }, '비교 대상은 다른 아기가 아니라 지난주의 우리 아기예요. 하루하루 달라도 괜찮아요.'),
