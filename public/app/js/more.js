@@ -1,5 +1,5 @@
 // Settings: babies, family sharing & roles, neighbourhood, Google, partner codes, account; notifications.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, ago, setTokens, logout, confirmSheet, locate, babyAvatar } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, ago, setTokens, logout, confirmSheet, locate, babyAvatar, emit } from './core.js';
 import { loadMe, babyForm, footer, render } from './main.js';
 
 const ROLE = { ADMIN: '관리자', PARENT: '부모', HELPER: '도우미' };
@@ -192,7 +192,8 @@ async function account(el) {
 export async function notifications(el) {
   const r = await api('/api/notifications');
   const list = r.notifications || [];
-  if (list.some((n) => !n.read_at)) api('/api/notifications/read', { body: {} }).then(() => { S.me.unread = 0; }).catch(() => {});
+  // opening this screen reads everything: the bell count goes to 0 right away (the list still marks what was new)
+  api('/api/notifications/read', { body: {} }).then(() => emit('unread', 0)).catch(() => {});
   el.append(h('h3', { style: { margin: '4px 0 12px' } }, '알림'),
     list.length ? h('div', { class: 'list' }, ...list.map((n) => h('a', { class: 'li', href: (n.link || '#today').replace(/^\/app\//, ''), style: n.read_at ? {} : { background: 'var(--line-2)' } },
       h('div', { class: 'x' }, h('b', null, n.title), n.body ? h('small', { class: 'ink2' }, n.body) : null, h('small', { class: 'muted' }, ago(n.created_at))),

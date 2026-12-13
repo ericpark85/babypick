@@ -1,5 +1,5 @@
 // "마켓" — age-matched local feed, AI-assisted listing, item detail, chats with appointments & reviews.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, ago, md, hm, won, kstDate, pickFile, uploadImage, roomSocket, confirmSheet, icon } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, ago, md, hm, won, kstDate, pickFile, uploadImage, roomSocket, confirmSheet, icon, withWait } from './core.js';
 import { verifyBox, reportSheet2, blockUser, bannerEl } from './local.js';
 
 const ST = { OPEN: ['판매 중', 'sage'], RESERVED: ['예약 중', 'warn'], SOLD: ['거래 완료', ''], HIDDEN: ['숨김', ''] };
@@ -127,8 +127,8 @@ async function editItem(el, id, sellHint) {
   drawThumbs();
   const aiBtn = h('button', { class: 'btn small', onclick: busy(async () => {
     if (!st.images.length) throw new Error('사진을 먼저 올려 주세요.');
-    toast('사진을 보고 초안을 쓰는 중이에요…');
-    const r = await api('/api/market/draft', { body: { image_ids: st.images.map((x) => x.id), title: title.value } });
+    const r = await withWait('사진을 보고 초안을 쓰는 중이에요', () => api('/api/market/draft', { body: { image_ids: st.images.map((x) => x.id), title: title.value } }));
+    if (!r) return;
     const d = r.draft;
     title.value = d.title || title.value; desc.value = d.description || desc.value; price.value = d.price ?? price.value;
     if (d.category) cat.value = d.category;

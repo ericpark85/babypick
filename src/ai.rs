@@ -156,8 +156,45 @@ pub async fn vision(cx: &Cx, kind: &str, system: &str, prompt: &str, image: &[u8
         "max_tokens": max_tokens,
         "temperature": 0.1
     });
-    let v = run(cx, kind, &vision_model(cx), input).await?;
-    Ok(text_of(&v))
+    // Workers AI sometimes stalls on one model (we saw 45 s in production). Give the main model a time limit,
+    // then ask a second, faster one, so a photo never leaves the parent waiting with nothing on screen.
+    let main = vision_model(cx);
+    let limit: u64 = cx.var("VISION_TIMEOUT_MS").and_then(|x| x.parse().ok()).unwrap_or(20_000);
+    match with_timeout(run(cx, kind, &main, input.clone()), limit).await {
+        Some(Ok(v)) if !text_of(&v).is_empty() => return Ok(text_of(&v)),
+        Some(Ok(_)) => worker::console_warn!("vision {main}: empty reply, trying the backup model"),
+        Some(Err(e)) => worker::console_warn!("vision {main}: {e:?}, trying the backup model"),
+        None => {
+            worker::console_warn!("vision {main}: no reply in {limit} ms, trying the backup model");
+            usage(cx, kind, &main, false, limit as i64, 0, 0).await?;
+        }
+    }
+    let backup = cx.var("VISION_BACKUP_MODEL").unwrap_or_else(|| "@cf/mistralai/mistral-small-3.1-24b-instruct".into());
+    match with_timeout(run(cx, kind, &backup, input), 25_000).await {
+        Some(r) => Ok(text_of(&r?)),
+        None => {
+            usage(cx, kind, &backup, false, 25_000, 0, 0).await?;
+            Err(AppErr::Http(504, "사진을 읽는 데 시간이 너무 걸려요. 잠시 후 다시 해 보거나 직접 입력해 주세요.".into()))
+        }
+    }
+}
+
+/// Resolves to None when `ms` passes first. The dropped request may still finish in the background; we just stop waiting.
+async fn with_timeout<F: std::future::Future>(f: F, ms: u64) -> Option<F::Output> {
+    use std::future::Future;
+    use std::task::Poll;
+    let mut f = Box::pin(f);
+    let mut d = Box::pin(worker::Delay::from(std::time::Duration::from_millis(ms)));
+    std::future::poll_fn(move |c| {
+        if let Poll::Ready(v) = f.as_mut().poll(c) {
+            return Poll::Ready(Some(v));
+        }
+        if d.as_mut().poll(c).is_ready() {
+            return Poll::Ready(None);
+        }
+        Poll::Pending
+    })
+    .await
 }
 
 pub async fn vision_json(cx: &Cx, kind: &str, system: &str, prompt: &str, image: &[u8], mime: &str, max_tokens: i64) -> R<Value> {

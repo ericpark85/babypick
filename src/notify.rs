@@ -39,6 +39,10 @@ pub async fn list(cx: &Cx, u: &User) -> R<Response> {
     let rows = db::all(&cx.db, "SELECT * FROM notifications WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 60", a![u.id.clone()]).await?;
     ok(json!({ "notifications": rows }))
 }
+pub async fn unread(cx: &Cx, u: &User) -> R<Response> {
+    let n = db::count(&cx.db, "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?1 AND read_at IS NULL", a![u.id.clone()]).await?;
+    ok(json!({ "unread": n }))
+}
 pub async fn read(cx: &Cx, u: &User, body: Value) -> R<Response> {
     match os(&body, "id") {
         Some(id) => db::run(&cx.db, "UPDATE notifications SET read_at = ?1 WHERE id = ?2 AND user_id = ?3", a![now(), id, u.id.clone()]).await?,

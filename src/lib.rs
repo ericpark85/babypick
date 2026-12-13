@@ -273,6 +273,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Delete, ["api", "community", "comments", id]) => local::delete_comment(cx, u, id).await,
         // notifications & banners
         (Method::Get, ["api", "notifications"]) => notify::list(cx, u).await,
+        (Method::Get, ["api", "notifications", "unread"]) => notify::unread(cx, u).await,
         (Method::Post, ["api", "notifications", "read"]) => notify::read(cx, u, body(&mut req).await?).await,
         (Method::Get, ["api", "banners", placement]) => ok(json!({ "banner": admin::banner_for(cx, placement, u).await? })),
         // admin

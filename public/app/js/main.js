@@ -307,10 +307,26 @@ function buildShell() {
   on((type, m) => {
     if (type === 'queue') drawOffline();
     if (type === 'me') drawTop();
-    if (type === 'rt' && m.type === 'notification' && m.except !== S.me?.user?.id) { S.me.unread = (S.me.unread || 0) + 1; drawTop(); toast(m.title); }
+    // a family alert went out: ask the server how many are really unread for me (it may have been for someone else,
+    // or a duplicate the server skipped), and only say so when my count actually went up
+    if (type === 'rt' && m.type === 'notification' && m.except !== S.me?.user?.id) syncUnread(m.title);
+    if (type === 'unread') { S.me.unread = m; drawTop(); }
     if (type === 'rt' && m.type === 'baby') loadMe().catch(() => {});
   });
   drawOffline();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncUnread(); });
+}
+
+let unreadBusy = false;
+async function syncUnread(title) {
+  if (unreadBusy || !S.me) return;
+  unreadBusy = true;
+  try {
+    const r = await api('/api/notifications/unread');
+    const before = S.me.unread || 0;
+    if (r.unread !== before) { S.me.unread = r.unread; drawTop(); }
+    if (title && r.unread > before && route.name !== 'notifications') toast(title);
+  } catch {} finally { unreadBusy = false; }
 }
 
 function drawOffline() {
@@ -399,5 +415,21 @@ export function needBaby(el) {
   return true;
 }
 
+// Updates: a tab left open keeps running the old app. Every release bumps the version in /sw.js, so when the app
+// comes back to the front we compare it with the version we started with, and reload at a quiet moment
+// (no sheet, wait screen or typing in progress) if a new release went out.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+{
+  const ver = () => fetch('/sw.js', { cache: 'no-store' }).then((r) => r.text()).then((t) => (t.match(/bp-v\d+/) || [''])[0]).catch(() => '');
+  const boot = ver();
+  let lastCheck = Date.now(), stale = false;
+  const quiet = () => !document.querySelector('.sheet-bg, .wait-veil, .bebe-bg') && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+  const reloadIfStale = () => { if (stale && quiet()) location.reload(); };
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible' || stale || Date.now() - lastCheck < 60000) return;
+    lastCheck = Date.now();
+    const [a, b] = await Promise.all([boot, ver()]);
+    if (a && b && a !== b) { stale = true; reloadIfStale(); window.addEventListener('hashchange', reloadIfStale); }
+  });
+}
 boot().catch(fail);

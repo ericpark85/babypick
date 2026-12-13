@@ -167,6 +167,33 @@ export function toast(msg, err = false) {
 }
 export function fail(e) { toast(e?.message || String(e), true); }
 
+// A wait screen for slow work (reading a photo can take a while). It stays until the work ends,
+// shows how long it has been, and lets the parent cancel. Resolves to the work's result, or null if cancelled.
+export async function withWait(title, work, { sub = '보통 몇 초면 끝나요.', limit = 75000 } = {}) {
+  const t0 = Date.now();
+  const head = h('b', null, title), note = h('small', { class: 'muted' }, sub);
+  let cancel;
+  const cancelled = new Promise((res) => (cancel = res));
+  const veil = h('div', { class: 'wait-veil', role: 'alert', 'aria-live': 'polite' },
+    h('div', { class: 'wait-card' }, h('i', { class: 'spinner', 'aria-hidden': 'true' }), head, note,
+      h('button', { class: 'btn small ghost', onclick: () => cancel(CANCEL) }, '취소')));
+  document.body.append(veil);
+  const tick = setInterval(() => {
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (s >= 25) note.textContent = `${s}초째 · 사진이 복잡하면 조금 더 걸려요.`;
+    else if (s >= 8) note.textContent = `${s}초째 · 조금만 더 기다려 주세요.`;
+  }, 1000);
+  const step = (t) => { head.textContent = t; };
+  let timer;
+  const late = new Promise((_, rej) => (timer = setTimeout(() => rej(new Error('시간이 너무 걸려요. 잠시 후 다시 해 보거나 직접 입력해 주세요.')), limit)));
+  try {
+    const r = await Promise.race([work(step), cancelled, late]);
+    if (r === CANCEL) { toast('취소했어요.'); return null; }
+    return r;
+  } finally { clearInterval(tick); clearTimeout(timer); veil.remove(); }
+}
+const CANCEL = Symbol('cancel');
+
 /** Bottom sheet. content: Node or (close) => Node. Returns close(). */
 // Every sheet gets a ✕ and closes with the phone's back button: opening pushes a history entry (same URL),
 // back pops it. Closing by ✕/backdrop/Esc pops that entry too, unless the code moved to another page right away.

@@ -1,5 +1,5 @@
 // "일정" — month view, NIP vaccine / checkup windows, custom events, completion & rescheduling, supplies.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, dday, dow, kstDate, kstMs, on, pickFile, uploadImage, confirmSheet } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, dday, dow, kstDate, kstMs, on, pickFile, uploadImage, confirmSheet, withWait } from './core.js';
 import { needBaby } from './main.js';
 
 const TYPE = { VACCINE: ['접종', 'sky'], CHECKUP: ['검진', 'sage'], HOSPITAL: ['병원', 'brand'], POSTPARTUM: ['산후', 'warn'], MARKET: ['거래', ''], CUSTOM: ['일정', ''] };
@@ -80,9 +80,12 @@ export async function calendar(el) {
     h('div', { class: 'row wrap', style: { marginBottom: '10px' } },
       h('button', { class: 'btn small', onclick: busy(async () => {
         const f = await pickFile('image/*'); if (!f) return;
-        const up = await uploadImage(f, 'image', 1800);
-        toast('안내문을 읽는 중이에요…');
-        const r = await api('/api/chat', { body: { image_id: up.id, mode: 'ocr', baby_id: S.baby.id, text: '일정표' } });
+        const r = await withWait('사진을 올리는 중이에요', async (step) => {
+          const up = await uploadImage(f, 'image', 1800);
+          step('안내문을 읽는 중이에요');
+          return api('/api/chat', { body: { image_id: up.id, mode: 'ocr', baby_id: S.baby.id, text: '일정표' } });
+        });
+        if (!r) return;
         const card = (r.cards || []).find((c) => c.type === 'schedule_preview');
         if (!card || !card.items.length) throw new Error(r.reply || '일정을 찾지 못했어요.');
         const { renderScheduleCard } = await import('./calendar.js');

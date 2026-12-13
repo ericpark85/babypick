@@ -102,6 +102,10 @@ r = await api('GET', '/api/growth?baby_id=' + BABY, undefined, H); check('helper
 r = await api('GET', '/api/growth?baby_id=' + BABY, undefined, A); check('growth percentiles', r.s === 200, r.j);
 r = await api('POST', '/api/care', { baby_id: BABY, category: 'GROWTH', value: { weight_kg: 4.6, height_cm: 55 } }, A); check('growth log', r.s === 200, r.j);
 r = await api('GET', '/api/notifications', undefined, B); check('dad got fever notification', r.s === 200 && JSON.stringify(r.j).includes('redflag'), r.j);
+{ const unreadN = r.j.notifications.filter((n) => !n.read_at).length;
+  r = await api('GET', '/api/notifications/unread', undefined, B); check('unread count matches the list', r.s === 200 && r.j.unread === unreadN && unreadN > 0, r.j);
+  await api('POST', '/api/notifications/read', {}, B);
+  r = await api('GET', '/api/notifications/unread', undefined, B); check('unread 0 after reading', r.j.unread === 0, r.j); }
 
 console.log('chat (rule parser; AI may be off)');
 r = await api('POST', '/api/chat', { text: '방금 분유 160 먹고 쉬 했어', baby_id: BABY }, A);

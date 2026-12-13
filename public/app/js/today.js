@@ -1,5 +1,5 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, choosePhoto, uploadImage, babyAvatar } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, choosePhoto, uploadImage, babyAvatar, withWait } from './core.js';
 import { needBaby, render, loadMe } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
@@ -422,11 +422,13 @@ const SCAN_HINT = {
 export async function readPhoto(kind = 'auto') {
   const f = await choosePhoto(SCAN_LABEL[kind] ? `${SCAN_LABEL[kind]} 사진` : '사진으로 기록', SCAN_HINT[kind] || '찍거나 고른 사진에서 값을 읽어 채워 드려요. 저장 전에 확인해 주세요.');
   if (!f) return null;
-  const up = await uploadImage(f, 'image', kind === 'sheet' ? 1800 : 1280);
-  toast('사진을 읽는 중이에요…');
-  const r = await api('/api/scan', { body: { image_id: up.id, kind } });
-  r.image_url = up.url;
-  return r;
+  return withWait('사진을 올리는 중이에요', async (step) => {
+    const up = await uploadImage(f, 'image', kind === 'sheet' ? 1800 : 1280);
+    step('사진을 읽는 중이에요');
+    const r = await api('/api/scan', { body: { image_id: up.id, kind } });
+    r.image_url = up.url;
+    return r;
+  });
 }
 // the small "사진으로 입력" button inside a record sheet, plus the note that shows what was read
 function photoInput(kind, apply) {
@@ -468,7 +470,8 @@ function routePhoto(r, reload) {
       h('button', { class: 'li', onclick: async () => { close(); const { openBebe } = await import('./chat.js'); openBebe({ image_id: r.image_id, image_url: r.image_url, mode: 'symptom' }); } },
         h('span', { class: 'x' }, h('b', null, 'AI베베에게 보여주기'), h('small', { class: 'muted' }, '아기 상태·피부 사진')), h('span', { class: 'chev' }, '›')),
       ...Object.entries(SCAN_LABEL).map(([k, l]) => h('button', { class: 'li', onclick: busy(async () => {
-        const r2 = await api('/api/scan', { body: { image_id: r.image_id, kind: k } });
+        const r2 = await withWait('사진을 다시 읽는 중이에요', () => api('/api/scan', { body: { image_id: r.image_id, kind: k } }));
+        if (!r2) return;
         r2.image_url = r.image_url; close();
         if (r2.empty && k !== 'sheet') toast(r2.tip || '값을 읽지 못했어요. 직접 입력해 주세요.', true);
         const fn = { bottle: () => feedSheet(null, reload, reload, r2), food: () => foodSheet(reload, r2), diaper: () => diaperSheet(reload, 'poo', r2), thermo: () => tempSheet(reload, r2), scale: () => growthSheet(reload, r2), sheet: () => (r2.items?.length ? paperLogSheet(r2, reload) : toast('기록지에서 읽은 줄이 없어요.', true)) }[k];
