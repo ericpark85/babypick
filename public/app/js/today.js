@@ -428,7 +428,7 @@ export async function readPhoto(kind = 'auto') {
     const r = await api('/api/scan', { body: { image_id: up.id, kind } });
     r.image_url = up.url;
     return r;
-  });
+  }, kind === 'sheet' ? { sub: '기록지는 줄이 많아 20~40초쯤 걸려요.' } : {});
 }
 // the small "사진으로 입력" button inside a record sheet, plus the note that shows what was read
 function photoInput(kind, apply) {
@@ -470,7 +470,7 @@ function routePhoto(r, reload) {
       h('button', { class: 'li', onclick: async () => { close(); const { openBebe } = await import('./chat.js'); openBebe({ image_id: r.image_id, image_url: r.image_url, mode: 'symptom' }); } },
         h('span', { class: 'x' }, h('b', null, 'AI베베에게 보여주기'), h('small', { class: 'muted' }, '아기 상태·피부 사진')), h('span', { class: 'chev' }, '›')),
       ...Object.entries(SCAN_LABEL).map(([k, l]) => h('button', { class: 'li', onclick: busy(async () => {
-        const r2 = await withWait('사진을 다시 읽는 중이에요', () => api('/api/scan', { body: { image_id: r.image_id, kind: k } }));
+        const r2 = await withWait('사진을 다시 읽는 중이에요', () => api('/api/scan', { body: { image_id: r.image_id, kind: k } }), { steps: [] });
         if (!r2) return;
         r2.image_url = r.image_url; close();
         if (r2.empty && k !== 'sheet') toast(r2.tip || '값을 읽지 못했어요. 직접 입력해 주세요.', true);

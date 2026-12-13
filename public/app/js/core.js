@@ -169,21 +169,30 @@ export function fail(e) { toast(e?.message || String(e), true); }
 
 // A wait screen for slow work (reading a photo can take a while). It stays until the work ends,
 // shows how long it has been, and lets the parent cancel. Resolves to the work's result, or null if cancelled.
-export async function withWait(title, work, { sub = '보통 몇 초면 끝나요.', limit = 75000 } = {}) {
+// steps: labels of the stages shown as dots (올리기 · 읽기 · 정리); `step(title)` from the work moves to the next one,
+// and the wording keeps changing while it waits so it never looks stuck.
+export async function withWait(title, work, { sub = '보통 몇 초면 끝나요.', limit = 90000, steps = ['사진 올리기', '사진 읽기', '기록 정리'], slow = [] } = {}) {
   const t0 = Date.now();
-  const head = h('b', null, title), note = h('small', { class: 'muted' }, sub);
-  let cancel;
+  const head = h('b', null, title), note = h('small', { class: 'muted' }, sub), secs = h('span', { class: 'wait-secs num' }, '0초');
+  const dots = steps.map((l, i) => h('li', { class: i === 0 ? 'on' : '' }, l));
+  let at = 0, cancel;
   const cancelled = new Promise((res) => (cancel = res));
-  const veil = h('div', { class: 'wait-veil', role: 'alert', 'aria-live': 'polite' },
+  const veil = h('div', { class: 'wait-veil', role: 'alert', 'aria-live': 'polite', 'aria-busy': 'true' },
     h('div', { class: 'wait-card' }, h('i', { class: 'spinner', 'aria-hidden': 'true' }), head, note,
+      h('div', { class: 'wait-bar', 'aria-hidden': 'true' }, h('i')),
+      steps.length > 1 ? h('ol', { class: 'wait-steps' }, ...dots) : null, secs,
       h('button', { class: 'btn small ghost', onclick: () => cancel(CANCEL) }, '취소')));
   document.body.append(veil);
+  // what to say while waiting, by seconds since the start (the last stage is shown once reading takes a while)
+  const words = slow.length ? slow : [[6, '글자와 숫자를 찾고 있어요.'], [14, '읽은 내용을 기록으로 정리하고 있어요.'], [30, '사진이 복잡해서 조금 더 걸려요. 거의 다 됐어요.'], [55, '평소보다 오래 걸리고 있어요. 조금만 더 기다려 주세요.']];
   const tick = setInterval(() => {
-    const s = Math.round((Date.now() - t0) / 1000);
-    if (s >= 25) note.textContent = `${s}초째 · 사진이 복잡하면 조금 더 걸려요.`;
-    else if (s >= 8) note.textContent = `${s}초째 · 조금만 더 기다려 주세요.`;
-  }, 1000);
-  const step = (t) => { head.textContent = t; };
+    const s = Math.floor((Date.now() - t0) / 1000);
+    secs.textContent = `${s}초`;
+    const w = words.filter(([t]) => s >= t).pop();
+    if (w && note.textContent !== w[1]) note.textContent = w[1];
+    if (s >= 14 && at === 1 && steps.length > 2) { at = 2; dots.forEach((d, i) => d.classList.toggle('on', i <= at)); }
+  }, 500);
+  const step = (t) => { head.textContent = t; at = Math.min(at + 1, steps.length - 1); dots.forEach((d, i) => d.classList.toggle('on', i <= at)); };
   let timer;
   const late = new Promise((_, rej) => (timer = setTimeout(() => rej(new Error('시간이 너무 걸려요. 잠시 후 다시 해 보거나 직접 입력해 주세요.')), limit)));
   try {

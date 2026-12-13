@@ -127,7 +127,7 @@ async function editItem(el, id, sellHint) {
   drawThumbs();
   const aiBtn = h('button', { class: 'btn small', onclick: busy(async () => {
     if (!st.images.length) throw new Error('사진을 먼저 올려 주세요.');
-    const r = await withWait('사진을 보고 초안을 쓰는 중이에요', () => api('/api/market/draft', { body: { image_ids: st.images.map((x) => x.id), title: title.value } }));
+    const r = await withWait('사진을 보고 초안을 쓰는 중이에요', () => api('/api/market/draft', { body: { image_ids: st.images.map((x) => x.id), title: title.value } }), { steps: [], sub: '물건 이름·상태·가격을 살펴보고 있어요.', slow: [[12, '설명과 가격을 쓰고 있어요.'], [30, '거의 다 됐어요.']] });
     if (!r) return;
     const d = r.draft;
     title.value = d.title || title.value; desc.value = d.description || desc.value; price.value = d.price ?? price.value;

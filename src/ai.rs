@@ -9,7 +9,8 @@ pub fn llm_model(cx: &Cx) -> String {
     cx.var("LLM_MODEL").unwrap_or_else(|| "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into())
 }
 pub fn vision_model(cx: &Cx) -> String {
-    cx.var("VISION_MODEL").unwrap_or_else(|| "@cf/meta/llama-4-scout-17b-16e-instruct".into())
+    // Mistral Small reads faster than Llama 4 Scout on Workers AI (a 30-row feeding log: ~13 s vs 30 s+), so it goes first.
+    cx.var("VISION_MODEL").unwrap_or_else(|| "@cf/mistralai/mistral-small-3.1-24b-instruct".into())
 }
 const STT_MODEL: &str = "@cf/openai/whisper-large-v3-turbo";
 const TTS_MODEL: &str = "@cf/myshell-ai/melotts";
@@ -159,7 +160,7 @@ pub async fn vision(cx: &Cx, kind: &str, system: &str, prompt: &str, image: &[u8
     // Workers AI sometimes stalls on one model (we saw 45 s in production). Give the main model a time limit,
     // then ask a second, faster one, so a photo never leaves the parent waiting with nothing on screen.
     let main = vision_model(cx);
-    let limit: u64 = cx.var("VISION_TIMEOUT_MS").and_then(|x| x.parse().ok()).unwrap_or(20_000);
+    let limit: u64 = cx.var("VISION_TIMEOUT_MS").and_then(|x| x.parse().ok()).unwrap_or(30_000);
     match with_timeout(run(cx, kind, &main, input.clone()), limit).await {
         Some(Ok(v)) if !text_of(&v).is_empty() => return Ok(text_of(&v)),
         Some(Ok(_)) => worker::console_warn!("vision {main}: empty reply, trying the backup model"),
@@ -169,11 +170,11 @@ pub async fn vision(cx: &Cx, kind: &str, system: &str, prompt: &str, image: &[u8
             usage(cx, kind, &main, false, limit as i64, 0, 0).await?;
         }
     }
-    let backup = cx.var("VISION_BACKUP_MODEL").unwrap_or_else(|| "@cf/mistralai/mistral-small-3.1-24b-instruct".into());
-    match with_timeout(run(cx, kind, &backup, input), 25_000).await {
+    let backup = cx.var("VISION_BACKUP_MODEL").unwrap_or_else(|| "@cf/meta/llama-4-scout-17b-16e-instruct".into());
+    match with_timeout(run(cx, kind, &backup, input), 30_000).await {
         Some(r) => Ok(text_of(&r?)),
         None => {
-            usage(cx, kind, &backup, false, 25_000, 0, 0).await?;
+            usage(cx, kind, &backup, false, 30_000, 0, 0).await?;
             Err(AppErr::Http(504, "사진을 읽는 데 시간이 너무 걸려요. 잠시 후 다시 해 보거나 직접 입력해 주세요.".into()))
         }
     }
