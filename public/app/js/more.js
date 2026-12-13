@@ -103,7 +103,7 @@ async function family(el) {
 function inviteBox(reload) {
   const st = { role: 'PARENT' };
   const label = h('input', { type: 'text', placeholder: '예: 아빠, 외할머니, 이모님', maxlength: 20 });
-  return h('div', { class: 'card' }, seg([['PARENT', '부모'], ['HELPER', '도우미'], ['ADMIN', '공동 관리자']], 'PARENT', (v) => (st.role = v)), h('div', { style: { height: '10px' } }), field('호칭', label), out,
+  return h('div', { class: 'card' }, seg([['PARENT', '부모'], ['HELPER', '도우미'], ['ADMIN', '공동 관리자']], 'PARENT', (v) => (st.role = v)), h('div', { style: { height: '10px' } }), field('호칭', label),
     h('button', { class: 'btn primary block', onclick: busy(async () => {
       const r = await api('/api/family/invites', { body: { role: st.role, label: label.value.trim() || null } });
       const url = r.link?.startsWith('http') ? r.link : location.origin + (r.link || `/app/#join=${r.code}`);
