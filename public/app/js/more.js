@@ -22,6 +22,8 @@ export async function more(el, route) {
       li('#reports', '병원 기록지', '의사에게 보여줄 요약과 공유 링크'),
       li('#more/google', '구글 캘린더·Gmail 연결', u.google_linked ? `${u.google_email || '연결됨'}` : '연결 안 됨'),
       li('#more/account', '계정·동네 설정', u.nb_name ? `${u.nb_name} · 반경 ${u.radius_km}km` : '동네 인증 필요')),
+    h('div', { class: 'sec-h' }, h('h3', null, 'AI 베이비시터 알림')),
+    sitterAlerts(),
     h('div', { class: 'sec-h' }, h('h3', null, '화면 밝기')),
     themeBox(),
     h('div', { class: 'sec-h' }, h('h3', null, '제휴 코드')),
@@ -34,6 +36,8 @@ export async function more(el, route) {
     h('button', { class: 'btn block', style: { marginTop: '16px' }, onclick: () => logout() }, '로그아웃'),
     footer());
 }
+
+function sitterAlerts() { const w = h('div'); import('./sitter.js').then((m) => w.append(m.alertsBox())).catch(() => {}); return w; }
 
 // night mode: kept on this phone only (each parent picks for their own phone)
 function themeBox() {

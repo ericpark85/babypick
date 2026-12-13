@@ -93,7 +93,8 @@ export function mountChat(el, opts = {}) {
       scroll();
     } catch (e) { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); }
   }
-  function scroll() { requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); }
+  // the panel scrolls its message list; the home screen's sitter mode scrolls the page itself
+  function scroll() { requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; if (opts.pageScroll && list.childElementCount > 1) { const go = () => window.scrollTo(0, document.documentElement.scrollHeight); go(); setTimeout(go, 600); } }); }
 
   async function send({ text = '', image_id = null, image_url = null, audio_id = null, mode = '' }) {
     text = text.trim();

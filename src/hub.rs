@@ -1,7 +1,7 @@
 //! Realtime fan-out and the scheduler, both on one Durable Object class.
 //! - "family:<id>" : 가족 실시간 동기화 (기록·촬영·일정 변경을 모든 가족 앱에 즉시 반영)
 //! - "chat:<id>"   : 중고거래 1:1 채팅
-//! - "scheduler"   : 알림 스케줄러 (DO alarm, 30분 간격) — Free 플랜의 cron 슬롯 없이 동작
+//! - "scheduler"   : 알림 스케줄러 (DO alarm, 10분 간격) — Free 플랜의 cron 슬롯 없이 동작
 use crate::ctx::Cx;
 use crate::util::*;
 use serde_json::{json, Value};
@@ -90,7 +90,7 @@ impl DurableObject for Hub {
         if let Err(e) = crate::notify::run_scheduler(&cx).await {
             console_error!("scheduler: {:?}", e);
         }
-        self.state.storage().set_alarm(std::time::Duration::from_secs(30 * 60)).await?;
+        self.state.storage().set_alarm(std::time::Duration::from_secs(10 * 60)).await?;
         Response::ok("ok")
     }
 }

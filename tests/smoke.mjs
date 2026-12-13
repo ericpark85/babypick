@@ -153,6 +153,22 @@ check('phone masked in post', !JSON.stringify(r.j).includes('9999-8888'), r.j);
 r = await api('POST', `/api/community/posts/${PID}/comments`, { body: '좋은 정보 감사해요' }, B); check('comment', r.s === 200, r.j);
 r = await api('POST', '/api/report', { target_type: 'post', target_id: PID, reason: 'spam' }, C); check('report post', r.s === 200, r.j);
 
+console.log('AI 베이비시터 · 24시간 알림');
+r = await api('GET', '/api/sitter?baby_id=' + BABY, undefined, A); check('sitter todos', r.s === 200 && Array.isArray(r.j.todos) && Array.isArray(r.j.analysis) && r.j.briefing?.title && r.j.alerts?.on === true, r.j);
+r = await api('GET', '/api/sitter?baby_id=' + BABY, undefined, C); check('sitter: other family blocked', r.s >= 400 && r.s < 500 && !r.j.todos, r.j);
+r = await api('PATCH', '/api/sitter/alerts', { night: false }, A); check('alert prefs', r.s === 200, r.j);
+r = await api('GET', '/api/sitter?baby_id=' + BABY, undefined, A); check('night pref saved', r.j.alerts?.night === false, r.j);
+r = await api('GET', '/api/push/key'); check('vapid key', r.s === 200 && /^[A-Za-z0-9_-]{80,}$/.test(r.j.key || ''), r.j);
+r = await api('POST', '/api/push/subscribe', { endpoint: 'https://evil.example/push', keys: { auth: 'x', p256dh: 'y' } }, A); check('push: unknown host refused', r.s === 400, r.j);
+r = await api('POST', '/api/push/subscribe', { endpoint: 'http://fcm.googleapis.com/x', keys: { auth: 'x', p256dh: 'y' } }, A); check('push: http refused', r.s === 400, r.j);
+const EP = 'https://fcm.googleapis.com/fcm/send/smoke-' + Date.now();
+r = await api('POST', '/api/push/subscribe', { endpoint: EP, keys: { auth: 'smoke-auth', p256dh: 'BKsmoke' } }); check('push subscribe needs login', r.s === 401, r.j);
+r = await api('POST', '/api/push/subscribe', { endpoint: EP, keys: { auth: 'smoke-auth', p256dh: 'BKsmoke' } }, A); check('push subscribe', r.s === 200, r.j);
+r = await api('POST', '/api/push/pending', { endpoint: EP, auth: 'wrong' }); check('push pending: wrong secret', r.s === 404, r.j);
+r = await api('POST', '/api/push/pending', { endpoint: EP, auth: 'smoke-auth' }); check('push pending', r.s === 200 && r.j.title, r.j);
+r = await api('DELETE', '/api/push/subscribe', { endpoint: EP }, A); check('push unsubscribe', r.s === 200, r.j);
+r = await api('POST', '/api/push/pending', { endpoint: EP, auth: 'smoke-auth' }); check('push pending after unsubscribe', r.s === 404, r.j);
+
 console.log('revoke & admin');
 if (helperMember) { r = await api('PATCH', '/api/family/members/' + (helperMember.user_id || helperMember.id), { action: 'revoke' }, A); check('revoke helper', r.s === 200, r.j); }
 r = await api('GET', '/api/care?baby_id=' + BABY, undefined, H); check('revoked helper loses access', r.s >= 400, r.j);

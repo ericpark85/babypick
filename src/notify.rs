@@ -47,7 +47,7 @@ pub async fn read(cx: &Cx, u: &User, body: Value) -> R<Response> {
     ok(json!({ "ok": true }))
 }
 
-/// Runs every 30 minutes. Bounded queries only — the scheduler must finish well inside one invocation.
+/// Runs every 10 minutes. Bounded queries only — the scheduler must finish well inside one invocation.
 pub async fn run_scheduler(cx: &Cx) -> R<()> {
     let t = now();
     // 1) 검진·예방접종·일정 알림: D-7, D-1, 당일 오전 9시 (KST). 6시간 안에 놓친 알림은 보낸다.
@@ -103,7 +103,14 @@ pub async fn run_scheduler(cx: &Cx) -> R<()> {
             }
         }
     }
-    // 4) housekeeping
+    // 4) AI 베이비시터: 지금 할 일 알림, 8시 브리핑·21시 정리 → then wake phones that have new notifications
+    if let Err(e) = crate::sitter::run(cx).await {
+        worker::console_error!("sitter: {:?}", e);
+    }
+    if let Err(e) = crate::push::flush(cx, 20).await {
+        worker::console_error!("push: {:?}", e);
+    }
+    // 5) housekeeping
     db::run(&cx.db, "DELETE FROM rate_limits WHERE reset_at < ?1", a![t - HOUR]).await?;
     db::run(&cx.db, "UPDATE reports SET token = NULL, pw_hash = NULL WHERE expires_at < ?1 AND token IS NOT NULL", a![t]).await?;
     db::run(&cx.db, "DELETE FROM notifications WHERE created_at < ?1", a![t - 120 * DAY]).await?;

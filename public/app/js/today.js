@@ -20,6 +20,8 @@ export async function today(el) {
   const report = h('div');
   el.append(wrap, h('div', { class: 'sec-h' }, h('h3', null, '이번 주 육아 리포트'), h('a', { href: '#weekly' }, '자세히')), report);
   import('./journal.js').then((m) => report.append(m.reportCard(b))).catch(() => {});
+  const todoBox = h('div');
+  import('./sitter.js').then((m) => { todoBox.append(m.todoCard(b, { limit: 3 })); }).catch(() => {});
   let timer = null, last = null, showAll = false;
   const load = async () => {
     const [sm, lg] = await Promise.all([
@@ -72,6 +74,7 @@ export async function today(el) {
           () => tempSheet(load), h('span', { class: 'go' }, icon('plus'), '재기'))),
       h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
         h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
+      todoBox,
       h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, 'AI베베에게 말로 적기 →')),
       h('div', { class: 'more-rec' },
         mini(['health', 'pill'], '약', () => medSheet(load)),
@@ -96,7 +99,7 @@ export async function today(el) {
   };
   await load();
   const off = on((type, m) => {
-    if ((type === 'rt' && (m.type === 'log' || m.type === 'schedule')) || type === 'refresh') { clearTimeout(timer); timer = setTimeout(() => load().catch(() => {}), 400); }
+    if ((type === 'rt' && (m.type === 'log' || m.type === 'schedule')) || type === 'refresh') { clearTimeout(timer); timer = setTimeout(() => { load().catch(() => {}); todoBox.firstChild?.reload?.(); }, 400); }
   });
   const iv = setInterval(() => load().catch(() => {}), 120000);
   const tick = setInterval(() => tickClocks(wrap), 1000);
@@ -124,10 +127,12 @@ async function sitter(el) {
   const b = S.baby;
   const strip = h('div', { class: 'sitter-strip' });
   const box = h('div', { class: 'sitter bebe-body' });
-  el.append(strip, box);
+  const { todoCard } = await import('./sitter.js');
+  const todos = todoCard(b, { limit: 1, compact: true, onAsk: (text) => chatRef?.send({ text }) });
+  el.append(strip, todos, box);
   document.body.classList.add('sitter-on');
   let chatRef = null;
-  const reload = () => drawStrip().catch(() => {});
+  const reload = () => { drawStrip().catch(() => {}); todos.reload?.(); };
   const drawStrip = async () => {
     const sm = await api(`/api/summary?baby_id=${b.id}`);
     const t = sm.today || {}, L = sm.last || {};
@@ -144,6 +149,7 @@ async function sitter(el) {
     hello: `안녕하세요, ${b.name}의 AI 베이비시터 AI베베예요.\n있었던 일을 말하듯 적어 주시면 기록해 두고, 궁금한 건 기록을 보고 답해 드려요.`,
     suggest: ['방금 분유 120 먹었어', '쉬 했어', '응가 했어, 노란색', '지금 잠들었어', '방금 깼어', '오늘 어땠는지 알려줘', '이번 주 육아 리포트 써줘'],
     noFocus: true,
+    pageScroll: true,
     onReply: () => reload(),
   });
   chatRef = chat;

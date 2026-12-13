@@ -442,8 +442,9 @@ body.sitter-on main.view { padding-bottom: 0; }
 .st-pill span { min-width: 0; width: 100%; }
 .st-pill small { display: block; font-size: 11px; color: var(--ink-3); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-pill b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sitter { height: calc(100dvh - 300px); min-height: 380px; padding: 0; }
-.sitter .composer { padding-bottom: calc(env(safe-area-inset-bottom) + 84px); }
+.sitter.bebe-body { display: block; padding: 0; }
+.sitter.bebe-body .msgs { overflow: visible; min-height: 180px; }
+.sitter.bebe-body .composer { position: sticky; bottom: 0; z-index: 5; padding-bottom: calc(env(safe-area-inset-bottom) + 74px); }
 
 /* ---- 수유일지 / 육아 리포트 ---- */
 .day-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
@@ -466,3 +467,29 @@ body.sitter-on main.view { padding-bottom: 0; }
 .rep-days span { flex: 1; text-align: center; font-size: 10.5px; color: var(--ink-3); font-weight: 600; }
 .report-card.full .rep-row { grid-template-columns: 1fr 150px; }
 .report-card.full .mini-bars { height: 56px; }
+
+/* ---- AI 베이비시터 · 지금 할 일 ---- */
+.todo-card { padding: 14px 16px; margin: 12px 0 4px; }
+.todo-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.todo-h > b { font-size: 15px; letter-spacing: -.02em; }
+.todo-h .btn.small { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+.todos { display: grid; }
+.todo { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.todo + .todo { border-top: 1px solid var(--line-2); }
+.todo .ic { width: 24px; height: 24px; flex: none; color: var(--ink-2); }
+.todo .x { flex: 1; min-width: 0; }
+.todo .x b { display: block; font-size: 15px; }
+.todo .x small { display: block; font-size: 12.5px; color: var(--ink-2); line-height: 1.45; margin-top: 2px; }
+.todo.urgent .x b { color: var(--link); }
+.todo .btn.small { flex: none; }
+.more-todos { display: block; margin: 4px auto 0; font-size: 13px; }
+.push-nudge { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px; border-radius: 16px; background: var(--brand-soft); color: var(--brand-ink); }
+.push-nudge > svg { width: 22px; height: 22px; flex: none; }
+.push-nudge span { flex: 1; min-width: 0; }
+.push-nudge b { display: block; font-size: 14px; }
+.push-nudge small { display: block; font-size: 12px; opacity: .85; line-height: 1.4; }
+.x-mini { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 13px; cursor: pointer; }
+.todo-card.compact { padding: 10px 14px; margin: 0 0 8px; }
+.todo-card.compact .todo { padding: 6px 0; }
+.todo-card.compact .push-nudge { margin-top: 6px; padding: 8px 10px; }
+.insights { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.55; color: var(--ink); }

@@ -182,3 +182,14 @@ pub async fn es256_sign(pkcs8_der: &[u8], data: &[u8]) -> R<Vec<u8>> {
     let sig = call("sign", &[obj(&[("name", "ECDSA".into()), ("hash", "SHA-256".into())])?, key, u8a(data)]).await?;
     Ok(to_vec(&sig))
 }
+
+/// New P-256 key pair for Web Push (VAPID): (PKCS#8 private key, raw 65-byte public key).
+pub async fn p256_generate() -> R<(Vec<u8>, Vec<u8>)> {
+    let alg = obj(&[("name", "ECDSA".into()), ("namedCurve", "P-256".into())])?;
+    let pair = call("generateKey", &[alg, true.into(), usages(&["sign", "verify"])]).await?;
+    let private = Reflect::get(&pair, &"privateKey".into())?;
+    let public = Reflect::get(&pair, &"publicKey".into())?;
+    let der = call("exportKey", &["pkcs8".into(), private]).await?;
+    let raw = call("exportKey", &["raw".into(), public]).await?;
+    Ok((to_vec(&der), to_vec(&raw)))
+}

@@ -20,10 +20,12 @@ mod market;
 mod media;
 mod net;
 mod notify;
+mod push;
 mod rag;
 mod redflag;
 mod report;
 mod scan;
+mod sitter;
 mod util;
 
 pub use hub::Hub;
@@ -153,6 +155,9 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Post, ["api", "auth", "login"]) => return auth::login(cx, body(&mut req).await?).await,
         (Method::Post, ["api", "auth", "refresh"]) => return auth::refresh(cx, body(&mut req).await?).await,
         (Method::Get, ["api", "auth", "providers"]) => return auth::providers(cx).await,
+        // the service worker has no session: the subscription's own secret identifies it
+        (Method::Post, ["api", "push", "pending"]) => return push::pending(cx, body(&mut req).await?).await,
+        (Method::Get, ["api", "push", "key"]) => return push::key(cx).await,
         _ => {}
     }
 
@@ -171,6 +176,12 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Get, ["api", "ws"]) => hub::connect(cx, u, req).await,
         // me & family
         (Method::Get, ["api", "me"]) => auth::me(cx, u).await,
+        // AI 베이비시터: 지금 할 일·정리·분석, 24시간 알림
+        (Method::Get, ["api", "sitter"]) => sitter::get(cx, u, query(&req)).await,
+        (Method::Patch, ["api", "sitter", "alerts"]) => sitter::set_alerts(cx, u, body(&mut req).await?).await,
+        (Method::Post, ["api", "push", "subscribe"]) => push::subscribe(cx, u, body(&mut req).await?).await,
+        (Method::Delete, ["api", "push", "subscribe"]) => push::unsubscribe(cx, u, body(&mut req).await?).await,
+        (Method::Post, ["api", "push", "test"]) => push::test(cx, u).await,
         (Method::Patch, ["api", "me"]) => auth::update_me(cx, u, body(&mut req).await?).await,
         (Method::Delete, ["api", "me"]) => auth::delete_me(cx, u, body(&mut req).await?).await,
         (Method::Post, ["api", "auth", "logout-all"]) => auth::logout_all(cx, u).await,
