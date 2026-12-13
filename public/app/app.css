@@ -505,3 +505,12 @@ body.sitter-on main.view { padding-bottom: 0; }
 .photo-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .photo-choice .btn { min-height: 56px; font-size: 15px; gap: 8px; }
 .photo-choice .btn svg { width: 22px; height: 22px; }
+
+/* ---- 위 요약 카드 하나로: 상태 + 링 + 빠른 기록 ---- */
+.hero .big { font-size: 34px; margin: 8px 0 4px; }
+.hero .rings { background: none; box-shadow: none; border-radius: 0; margin: 14px -8px 0; padding: 14px 0 0; border-top: 1px solid var(--line-2); }
+.hero .ring { color: inherit; }
+.hero.live .rings, .hero.live .quick-rec { border-top-color: var(--deep-line); }
+.hero.live .ring .trk { stroke: var(--deep-line); }
+.hero.live .ring .bs, .hero.live .ring .n small { color: var(--on-deep-2); }
+.hero.live .quick-rec .qr { background: var(--deep-2); color: var(--on-deep); }

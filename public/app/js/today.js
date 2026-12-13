@@ -53,7 +53,6 @@ export async function today(el) {
         h('b', null, `오늘 최고 체온 ${t.max_temp.toFixed(1)}℃`), h('br'),
         (b.age?.days ?? 999) < 100 ? '생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. ' : '처지거나 잘 먹지 않으면 진료를 받아 보세요. ',
         h('a', { href: '#local?filter=night&emergency=1' }, '야간·응급 소아과 보기'), ' · ', h('a', { href: 'tel:119' }, '119')) : null,
-      rings(sm, load, redraw),
       hero(b, sm, load, redraw, wake),
       h('div', { class: 'cards' },
         btGet()
@@ -264,8 +263,9 @@ function hero(b, sm, reload, redraw, wake) {
   const lastFeed = sm.last?.FEEDING;
   const every = sm.rhythm?.feed_every_min;
   const bt = btGet();
-  const ask = h('a', { class: 'btn', href: '#chat' }, icon('ask'), 'AI베베에게 묻기');
-  let big, sub, acts;
+  // one card on top: where things stand, today's three rings, then the quick-record buttons.
+  // Buttons here only while a timer runs (모유 sides, 깼어요); otherwise 빠른 기록 and the AI베베 button cover it.
+  let big, sub, acts = [];
   if (bt) {
     const sideBtn = (s, l) => h('button', { class: 'btn' + (bt.side === s ? ' on' : ''), onclick: () => { btStart(s); redraw(); } }, l, ' ', h('span', { class: 'num', 'data-bt': s }, clock(btSide(bt, s))));
     big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, '모유 먹는 중'), h('span', { 'data-bt': 'T' }, clock(btSide(bt, 'T'))));
@@ -274,20 +274,20 @@ function hero(b, sm, reload, redraw, wake) {
   } else if (sm.sleeping_since) {
     big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, '꿈나라에 간 지'), h('span', { 'data-since': sm.sleeping_since }, clock(Date.now() - sm.sleeping_since)));
     sub = Date.now() - sm.sleeping_since > 12 * 3600e3 ? '깬 기록을 깜빡하셨나요? ‘깼어요’를 누른 뒤 기록을 눌러 시간을 고칠 수 있어요.' : '깨면 ‘깼어요’를 눌러 주세요.';
-    acts = [h('button', { class: 'btn primary', onclick: wake }, icon('sun'), '깼어요'), ask];
+    acts = [h('button', { class: 'btn primary', onclick: wake }, icon('sun'), '깼어요')];
   } else if (lastFeed) {
     const gap = (Date.now() - lastFeed.at) / 60000;
     big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, '마지막 수유'), ago(lastFeed.at));
     sub = every
       ? (gap < every ? `보통 ${dur(every)}마다 먹어요. ${dur(every - gap)}쯤 뒤에 배고플 수 있어요.` : `보통 ${dur(every)}마다 먹었어요. 먹을 때가 됐을 수 있어요.`)
       : lastFeed.text;
-    acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '수유 기록하기'), ask];
   } else {
     big = h('div', { class: 'big' }, h('span', { class: 'lbl' }, `${b.name}의 하루`), '시작해 볼까요?');
     sub = '먹인 뒤에 아래 ‘수유’를 한 번만 눌러 주세요.';
-    acts = [h('button', { class: 'btn primary', onclick: () => feedSheet(null, reload, redraw) }, icon('plus'), '첫 수유 기록하기'), ask];
   }
-  return h('div', { class: 'hero' + (bt || sm.sleeping_since ? ' live' : '') }, h('div', { class: 'hi' }, hi), big, h('div', { class: 'sub' }, sub), h('div', { class: 'acts' }, ...acts),
+  return h('div', { class: 'hero' + (bt || sm.sleeping_since ? ' live' : '') }, h('div', { class: 'hi' }, hi), big, h('div', { class: 'sub' }, sub),
+    acts.length ? h('div', { class: 'acts' }, ...acts) : null,
+    rings(sm, reload, redraw),
     quickRec(reload, redraw));
 }
 
