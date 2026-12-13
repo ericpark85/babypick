@@ -567,3 +567,24 @@ body.sitter-on main.view { padding-bottom: 0; }
 .spinner { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--brand); animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 :root[data-theme="night"] .wait-veil { background: rgba(0, 0, 0, .72); }
+
+/* ── 홈 (2026-12 정리): big record tiles + a plain menu grid, the layout parents know from clinic/daycare apps ── */
+.rec-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.rec { border: 0; background: var(--paper); box-shadow: var(--shadow); border-radius: 18px; padding: 14px 4px 11px; min-height: 96px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: inherit; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; min-width: 0; }
+.rec .ic { width: 30px; height: 30px; }
+.rec b { font-size: 14.5px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+.rec small { font-size: 11.5px; color: var(--ink-3); font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.rec:active { transform: scale(.96); }
+.rec:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+.rec.live { background: var(--deep); color: var(--on-deep); box-shadow: none; }
+.rec.live small { color: var(--sun); }
+.rec.live .ic { color: var(--sun); }
+.menu-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 0; background: var(--paper); box-shadow: var(--shadow); border-radius: 20px; padding: 14px 6px; }
+.menu-grid .mg { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 8px 2px; color: var(--ink); text-decoration: none; font-size: 12.5px; font-weight: 700; text-align: center; border-radius: 14px; -webkit-tap-highlight-color: transparent; }
+.menu-grid .mg .ic { width: 28px; height: 28px; }
+.menu-grid .mg:active { background: var(--line-2); }
+.home-bar { margin-bottom: 12px; }
+.hero + .sec-h { margin-top: 18px; }
+.rec-grid + .photo-rec { margin-top: 10px; }
+.photo-rec + * { margin-top: 12px; }
+@media (max-width: 350px) { .rec b { font-size: 13px; } .rec .ic { width: 26px; height: 26px; } }

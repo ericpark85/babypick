@@ -1,5 +1,5 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, choosePhoto, uploadImage, babyAvatar, withWait } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, choosePhoto, uploadImage, babyAvatar, withWait } from './core.js';
 import { needBaby, render, loadMe } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
@@ -17,12 +17,10 @@ export async function today(el) {
   if (mode === 'sitter') return sitter(el);
   const b = S.baby;
   const wrap = h('div');
-  const report = h('div');
-  el.append(wrap, h('div', { class: 'sec-h' }, h('h3', null, '이번 주 육아 리포트'), h('a', { href: '#weekly' }, '자세히')), report);
-  import('./journal.js').then((m) => report.append(m.reportCard(b))).catch(() => {});
+  el.append(wrap);
   const todoBox = h('div');
   import('./sitter.js').then((m) => { todoBox.append(m.todoCard(b, { limit: 3 })); }).catch(() => {});
-  let timer = null, last = null, showAll = false;
+  let timer = null, last = null;
   const load = async () => {
     const [sm, lg] = await Promise.all([
       api(`/api/summary?baby_id=${b.id}`),
@@ -34,12 +32,11 @@ export async function today(el) {
   const redraw = () => { if (last) draw(...last); };
   const draw = (sm, logs) => {
     const t = sm.today || {};
-    const y = (sm.week || [])[5] || {};
     const L = sm.last || {};
     const sleeping = sm.sleeping_since;
     const pending = queue().filter((q) => q.baby_id === b.id);
     const todays = logs.filter((l) => l.logged_at >= todayStart() || (l.category === 'SLEEP' && !l.end_at));
-    const shown = showAll ? todays : todays.slice(0, 5);
+    const shown = todays.slice(0, 3);
     const oneTap = (category, value, label) => busy(async (e) => {
       e?.stopPropagation?.();
       const r = await saveLog({ category, value });
@@ -54,39 +51,30 @@ export async function today(el) {
         (b.age?.days ?? 999) < 100 ? '생후 100일 미만 아기의 38℃ 이상 발열은 바로 진료가 필요할 수 있어요. ' : '처지거나 잘 먹지 않으면 진료를 받아 보세요. ',
         h('a', { href: '#local?filter=night&emergency=1' }, '야간·응급 소아과 보기'), ' · ', h('a', { href: 'tel:119' }, '119')) : null,
       hero(b, sm, load, redraw, wake),
-      todoBox,
-      h('div', { class: 'cards' },
+      h('div', { class: 'sec-h' }, h('h3', null, '기록하기'), h('a', { href: '#logs' }, '지난 기록')),
+      h('div', { class: 'rec-grid', role: 'group', 'aria-label': '기록하기' },
         btGet()
-          ? careCard('feed', ['feed', 'breast'], '수유', h('span', { 'data-bt': 'T' }, clock(btSide(btGet(), 'T'))), '모유 먹는 중',
-            () => breastFinish(load, redraw), h('span', { class: 'go' }, '다 먹었어요'))
-          : careCard('feed', ['feed', 'bottle'], '수유', L.FEEDING ? ago(L.FEEDING.at) : '아직 없어요', `오늘 ${t.feeds || 0}번 · 어제 ${y.feeds || 0}번`,
-            () => feedSheet(null, load, redraw), h('span', { class: 'go' }, icon('plus'), '기록')),
-        careCard('diaper', ['diaper', 'diaper'], '기저귀', L.DIAPER ? ago(L.DIAPER.at) : '아직 없어요', `쉬 ${t.pee || 0} · 응가 ${t.poo || 0}`,
-          () => diaperSheet(load),
-          h('span', { class: 'pair' },
-            h('button', { type: 'button', onclick: oneTap('DIAPER', { pee: true, poo: false }, '쉬'), 'aria-label': '쉬 바로 기록' }, '쉬'),
-            h('button', { type: 'button', onclick: (e) => { e.stopPropagation(); diaperSheet(load, 'poo'); }, 'aria-label': '응가 기록' }, '응가'))),
+          ? tile('feed live', ['feed', 'breast'], '다 먹었어요', h('span', { 'data-bt': 'T' }, clock(btSide(btGet(), 'T'))), () => breastFinish(load, redraw))
+          : tile('feed', ['feed', 'bottle'], '수유', L.FEEDING ? short(L.FEEDING.at) : `오늘 ${t.feeds || 0}번`, () => feedSheet(null, load, redraw)),
+        tile('diaper', ['diaper', 'diaper'], '기저귀', L.DIAPER ? short(L.DIAPER.at) : `쉬 ${t.pee || 0} · 응가 ${t.poo || 0}`, () => diaperSheet(load)),
         sleeping
-          ? careCard('sleep live', ['sleep', 'moon'], '잠', h('span', { 'data-since': sleeping }, clock(Date.now() - sleeping)), '지금 자는 중', wake, h('span', { class: 'go' }, icon('sun'), '깼어요'))
-          : careCard('sleep', ['sleep', 'moon'], '잠', L.SLEEP?.end ? (ago(L.SLEEP.end) === '방금' ? '방금 깼어요' : `깬 지 ${ago(L.SLEEP.end).replace(' 전', '')}`) : '아직 없어요', `오늘 ${dur(t.sleep_min || 0)} 잤어요`,
-            oneTap('SLEEP', {}, '잠든 시간'), h('span', { class: 'go' }, icon('moon'), '잠들었어요')),
-        careCard('health', ['health', 'thermo'], '체온', t.max_temp ? `${t.max_temp.toFixed(1)}℃` : '안 쟀어요', t.max_temp ? tempMeaning(t.max_temp).text : '열이 나 보이면 재 주세요',
-          () => tempSheet(load), h('span', { class: 'go' }, icon('plus'), '재기'))),
+          ? tile('sleep live', ['sleep', 'sun'], '깼어요', h('span', { 'data-since': sleeping }, clock(Date.now() - sleeping)), wake)
+          : tile('sleep', ['sleep', 'moon'], '잠들었어요', L.SLEEP?.end ? (short(L.SLEEP.end) === '방금' ? '방금 깼어요' : `깬 지 ${short(L.SLEEP.end).replace(' 전', '')}`) : `오늘 ${dur(t.sleep_min || 0)}`, oneTap('SLEEP', {}, '잠든 시간')),
+        tile('health', ['health', 'thermo'], '체온', t.max_temp ? `${t.max_temp.toFixed(1)}℃` : '안 쟀어요', () => tempSheet(load)),
+        tile('food', ['food', 'bowl'], '이유식', L.BABY_FOOD ? short(L.BABY_FOOD.at) : '', () => foodSheet(load)),
+        tile('health', ['health', 'pill'], '약', L.MED ? short(L.MED.at) : '', () => medSheet(load)),
+        tile('health', ['health', 'doctor'], '접종', '맞힌 접종', busy(() => vaccineSheet(load))),
+        tile('more', ['grow', 'note'], '더보기', '유축·키·목욕', () => moreSheet(load, redraw))),
       h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
         h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
-      h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, 'AI베베에게 말로 적기 →')),
-      h('div', { class: 'more-rec' },
-        mini(['health', 'pill'], '약', () => medSheet(load)),
-        mini(['food', 'bowl'], '이유식', () => foodSheet(load)),
-        mini(['feed', 'pump'], '유축', () => feedSheet('pump', load, redraw)),
-        mini(['grow', 'ruler'], '키·몸무게', () => growthSheet(load)),
-        mini(['grow', 'bath'], '목욕', oneTap('BATH', {}, '목욕')),
-        mini(['grow', 'note'], '메모', () => noteSheet(load))),
-      h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('span', { class: 'row', style: { gap: '12px' } }, h('a', { href: '#feedlog' }, '수유일지'), h('a', { href: '#logs' }, '지난 기록'))),
+      todoBox,
+      h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('a', { href: '#logs' }, '전체 보기')),
       timeline(shown, pending, load),
-      todays.length > shown.length ? h('button', { class: 'btn soft block', style: { marginTop: '8px' }, onclick: () => { showAll = true; redraw(); } }, `${todays.length - shown.length}개 더 보기`) : null,
+      todays.length > shown.length ? h('a', { class: 'btn soft block', style: { marginTop: '8px' }, href: '#logs' }, `오늘 기록 ${todays.length}개 모두 보기`) : null,
       (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '일정 전체')) : null,
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
+      h('div', { class: 'sec-h' }, h('h3', null, '자주 쓰는 메뉴')),
+      menuGrid(),
     );
   };
   await load();
@@ -110,21 +98,45 @@ function homeBar(mode) {
     }),
   }, babyAvatar(k, 28), h('span', null, k.name)))) : null;
   const modes = h('div', { class: 'mode-toggle' }, seg([['board', '대시보드'], ['sitter', 'AI 베이비시터']], mode, (v) => { localStorage.setItem('bp_home_mode', v); render(); }));
-  return h('div', null, h('div', { class: 'home-bar' }, kids, modes), quickNav());
+  return h('div', { class: 'home-bar' }, kids, modes);
 }
 
-// 바로가기: the screens parents open most, one swipeable row under the toggles (was "모아 보기" at the bottom)
-function quickNav() {
-  const go = (href, ic, label) => h('a', { href, class: 'qn' }, catIcon(ic), label);
-  return h('nav', { class: 'quick-nav', 'aria-label': '바로가기' },
+// 자주 쓰는 메뉴: the screens parents open most, as a plain 4×2 icon grid (no sideways scrolling)
+function menuGrid() {
+  const go = (href, ic, label) => h('a', { href, class: 'mg' }, catIcon(ic), h('span', null, label));
+  return h('nav', { class: 'menu-grid', 'aria-label': '자주 쓰는 메뉴' },
     go('#feedlog', ['feed', 'bottle'], '수유일지'),
     go('#weekly', ['grow', 'note'], '육아 리포트'),
-    go('#info/meals', ['food', 'bowl'], '추천 식단'),
     go('#growth', ['grow', 'ruler'], '성장 그래프'),
     go('#calendar', ['health', 'doctor'], '접종 일정'),
-    go('#foods', ['food', 'bowl'], '이유식 첫 음식'),
-    go('#reports', ['health', 'doctor'], '병원 기록지'),
-    go('#logs', ['grow', 'note'], '지난 기록'));
+    go('#local', ['health', 'thermo'], '병원·약국'),
+    go('#info/meals', ['food', 'bowl'], '추천 식단'),
+    go('#reports', ['health', 'pill'], '병원 기록지'),
+    go('#foods', ['food', 'bowl'], '첫 음식'));
+}
+// tiles are narrow: "1시간 전" rather than "1시간 19분 전"
+function short(at) {
+  const m = Math.floor((Date.now() - at) / 60000);
+  if (m < 1) return '방금';
+  if (m < 60) return `${m}분 전`;
+  if (m < 48 * 60) return `${Math.floor(m / 60)}시간 전`;
+  return `${Math.floor(m / 1440)}일 전`;
+}
+// one big record button: icon, what it records, and where things stand (or a live clock)
+function tile(cls, ic, label, status, onTap) {
+  return h('button', { type: 'button', class: 'rec ' + cls, onclick: onTap, 'aria-label': `${label}${typeof status === 'string' && status ? ', ' + status : ''}` },
+    catIcon(ic), h('b', null, label), h('small', null, status || '\u00a0'));
+}
+// 더보기: the records parents use less often
+function moreSheet(reload, redraw) {
+  const item = (ic, label, sub, fn) => h('button', { class: 'li', onclick: () => { close(); fn(); } }, catIcon(ic), h('span', { class: 'x' }, h('b', null, label), h('small', { class: 'muted' }, sub)), h('span', { class: 'chev' }, '›'));
+  let close = () => {};
+  sheet('다른 기록', (c) => { close = c; return h('div', { class: 'list' },
+    item(['feed', 'pump'], '유축', '짠 양과 시간', () => feedSheet('pump', reload, redraw)),
+    item(['grow', 'ruler'], '키·몸무게', '성장 그래프에 함께 그려져요', () => growthSheet(reload)),
+    item(['grow', 'bath'], '목욕', '지금 시간으로 바로 기록해요', async () => { const r = await saveLog({ category: 'BATH', value: {} }); undoToast('목욕 기록했어요', r.log?.id, reload); reload(); }),
+    item(['grow', 'note'], '메모', '아기에 대해 적어 두기', () => noteSheet(reload)),
+    item(['health', 'doctor'], '건강 기록', '병원 진료·증상 메모·진료용 요약', () => healthSheet(reload).catch(fail))); });
 }
 
 // AI 베이비시터: the home screen becomes a chat. Say what happened ("방금 분유 120 먹었어") and it's recorded;
@@ -187,14 +199,6 @@ function btStart(side) {
   btSet(bt);
 }
 
-function careCard(cls, ic, label, when, sub, onTap, action) {
-  return h('div', { class: 'care ' + cls, role: 'button', tabindex: 0, 'aria-label': `${label} 기록하기`, onclick: onTap, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(e); } } },
-    h('div', { class: 'hd' }, catIcon(ic), h('b', null, label)),
-    h('div', { class: 'when' }, when),
-    h('div', { class: 's' }, sub),
-    action);
-}
-function mini(ic, label, fn) { return h('button', { type: 'button', onclick: fn }, catIcon(ic), label); }
 
 // the greeting card: one status, what it means, and the one next step
 // ── score rings ─────────────────────────────────────────────────────────────
@@ -271,7 +275,7 @@ function hero(b, sm, reload, redraw, wake) {
   const every = sm.rhythm?.feed_every_min;
   const bt = btGet();
   // one card on top: where things stand, today's three rings, then the quick-record buttons.
-  // Buttons here only while a timer runs (모유 sides, 깼어요); otherwise 빠른 기록 and the AI베베 button cover it.
+  // Buttons here only while a timer runs (모유 sides, 깼어요); otherwise the 기록하기 tiles and the AI베베 button cover it.
   let big, sub, acts = [];
   if (bt) {
     const sideBtn = (s, l) => h('button', { class: 'btn' + (bt.side === s ? ' on' : ''), onclick: () => { btStart(s); redraw(); } }, l, ' ', h('span', { class: 'num', 'data-bt': s }, clock(btSide(bt, s))));
@@ -294,18 +298,7 @@ function hero(b, sm, reload, redraw, wake) {
   }
   return h('div', { class: 'hero' + (bt || sm.sleeping_since ? ' live' : '') }, h('div', { class: 'hi' }, hi), big, h('div', { class: 'sub' }, sub),
     acts.length ? h('div', { class: 'acts' }, ...acts) : null,
-    rings(sm, reload, redraw),
-    quickRec(reload, redraw));
-}
-
-// 빠른 기록: the four records parents reach for most, one tap from the top of the screen
-function quickRec(reload, redraw) {
-  const q = (ic, label, fn) => h('button', { type: 'button', class: 'qr', onclick: fn }, catIcon(ic), h('span', null, label));
-  return h('div', { class: 'quick-rec', role: 'group', 'aria-label': '빠른 기록' },
-    q(['feed', 'bottle'], '수유', () => feedSheet(null, reload, redraw)),
-    q(['diaper', 'diaper'], '대소변', () => diaperSheet(reload)),
-    q(['health', 'doctor'], '접종', busy(() => vaccineSheet(reload))),
-    q(['health', 'thermo'], '건강', () => healthSheet(reload).catch(fail)));
+    rings(sm, reload, redraw));
 }
 
 // 접종 기록: this baby's vaccinations that are due, late or coming up; tap one to mark it given

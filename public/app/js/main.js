@@ -107,6 +107,9 @@ function authScreen(mode = 'login') {
     h('p', { class: 'center', style: { marginTop: '16px' } }, mode === 'signup'
       ? h('button', { class: 'linkbtn', onclick: () => authScreen('login') }, '이미 계정이 있어요 · 로그인')
       : h('button', { class: 'linkbtn', onclick: () => authScreen('signup') }, '처음이에요 · 이메일로 가입')),
+    h('p', { class: 'center', style: { margin: '6px 0 0', fontSize: '13.5px' } },
+      h('a', { href: '/guide/', class: 'muted' }, '사용 가이드 보기'), ' · ',
+      h('a', { href: '/guide/babypick-guide.pdf', class: 'muted', download: '' }, 'PDF 내려받기')),
     footer()));
 }
 

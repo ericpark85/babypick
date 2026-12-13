@@ -46,7 +46,14 @@ export async function local(el, route) {
       throw e;
     }
     note.textContent = r.note || '';
-    clear(listBox).append(r.places.length ? h('div', { class: 'list' }, ...r.places.map((p) => placeRow(p))) :
+    // 15 at a time: the nearest few are what parents need; the rest is one tap away
+    const box = h('div', { class: 'list' });
+    let n = 0;
+    const more = h('button', { class: 'btn soft block', style: { marginTop: '8px' } });
+    const step = () => { box.append(...r.places.slice(n, n + 15).map((p) => placeRow(p))); n += 15; const left = r.places.length - n; if (left > 0) more.textContent = `${Math.min(15, left)}곳 더 보기`; else more.remove(); };
+    more.onclick = step;
+    if (r.places.length) step();
+    clear(listBox).append(r.places.length ? h('div', null, box, n < r.places.length ? more : null) :
       h('div', { class: 'list' }, h('div', { class: 'empty' }, st.filter ? '조건에 맞는 곳이 근처에 없어요. 필터를 바꿔 보세요.' : '근처에 등록된 곳이 없어요.')));
   }
   drawChips();

@@ -27,7 +27,7 @@ export async function growth(el) {
     h('div', { class: 'sec-h' }, h('h3', null, '측정 기록')),
     r.points.length ? h('div', { class: 'list' }, ...[...r.points].reverse().map((p) => h('div', { class: 'li' },
       h('div', { class: 'x' }, h('b', null, p.date), h('small', { class: 'muted' }, Object.entries(KINDS).filter(([k, v]) => p.value[v[2]] != null).map(([k, v]) => `${v[0]} ${p.value[v[2]]}${v[1]}${p.pct?.[k] != null ? ` (${peer(p.pct[k])})` : ''}`).join(' · ')))))) :
-      h('div', { class: 'list' }, h('div', { class: 'empty' }, '홈 화면의 "건강" → "키·몸무게"로 키·몸무게를 기록해 보세요.')));
+      h('div', { class: 'list' }, h('div', { class: 'empty' }, '홈의 “더보기” → “키·몸무게”로 기록해 보세요.')));
 }
 
 // read a colour token, so the chart follows night mode

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>베이비픽 사용 가이드 · 화면별 설명</title>
+<meta name="description" content="베이비픽 화면별 설명과 사용 방법: 기록하기, AI 베이비시터, 육아 리포트, 일정, 병원·약국 찾기, 나눔장터, 가족 공유.">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/base.css?v=12">
+<style>
+body { background: var(--bg, #f2faf6); }
+.gtop { max-width: 960px; margin: 0 auto; padding: 22px 20px 6px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gtop a.home { font-weight: 800; font-size: 18px; color: var(--ink, #1d2b26); text-decoration: none; }
+.ghead { max-width: 960px; margin: 0 auto; padding: 18px 20px 8px; }
+.ghead h1 { font-size: clamp(28px, 6vw, 40px); letter-spacing: -.04em; margin: 0 0 8px; }
+.ghead p { color: var(--ink-3, #5b6b64); margin: 0 0 16px; font-size: 16px; }
+.gact { display: flex; gap: 8px; flex-wrap: wrap; }
+.toc { max-width: 960px; margin: 18px auto 0; padding: 0 20px; }
+.toc ol { list-style: none; margin: 0; padding: 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 10px; background: #fff; border-radius: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); counter-reset: t; }
+.toc li { counter-increment: t; }
+.toc a { display: block; padding: 8px 6px; color: inherit; text-decoration: none; font-weight: 700; font-size: 14.5px; border-radius: 10px; }
+.toc a::before { content: counter(t, decimal-leading-zero) "  "; color: #1f8a63; font-variant-numeric: tabular-nums; }
+.toc a:hover { background: #eaf7f1; }
+main.guide { max-width: 960px; margin: 0 auto; padding: 10px 20px 40px; }
+.g { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; background: #fff; border-radius: 24px; padding: 24px; margin-top: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.06); break-inside: avoid; page-break-inside: avoid; }
+.g figure { margin: 0; }
+.g img { width: 100%; height: auto; border-radius: 22px; border: 1px solid #e1eee8; display: block; }
+.g .no { margin: 4px 0 2px; color: #1f8a63; font-weight: 800; font-size: 14px; }
+.g h2 { margin: 0 0 2px; font-size: 24px; letter-spacing: -.03em; }
+.g .sub { margin: 0 0 12px; color: var(--ink-3, #5b6b64); font-weight: 700; }
+.g p { line-height: 1.65; }
+.g ol { padding-left: 20px; margin: 10px 0 0; line-height: 1.65; }
+.g li { margin-bottom: 6px; }
+.g b { color: #14513b; }
+.tip { background: #eaf7f1; border-radius: 18px; padding: 16px 18px; margin-top: 16px; line-height: 1.65; break-inside: avoid; }
+@media (max-width: 640px) { .g { grid-template-columns: 1fr; padding: 18px; gap: 14px; } .g figure { max-width: 260px; margin: 0 auto; } }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff; }
+  .noprint { display: none !important; }
+  .g { box-shadow: none; border: 1px solid #e1eee8; grid-template-columns: 200px 1fr; padding: 16px; margin-top: 10px; }
+  .ghead { padding-top: 0; }
+  .toc ol { box-shadow: none; border: 1px solid #e1eee8; }
+  .footer { background: #fff; }
+}
+</style>
+</head>
+<body>
+<header class="gtop noprint"><a class="home" href="/">베이비픽</a><a class="btn small primary" href="/app/">시작하기</a></header>
+<div class="ghead">
+  <h1>베이비픽 사용 가이드</h1>
+  <p>화면마다 무엇을 할 수 있는지, 어떻게 쓰는지 실제 화면으로 설명해요.</p>
+  <div class="gact noprint">
+    <a class="btn primary" href="/guide/babypick-guide.pdf" download>PDF 내려받기</a>
+    <a class="btn line" href="/guide/babypick-guide.pdf" target="_blank" rel="noopener">PDF로 보기</a>
+    <button class="btn line" type="button" onclick="print()">인쇄하기</button>
+  </div>
+</div>
+<nav class="toc" aria-label="목차"><ol><li><a href="#start">시작하기</a></li><li><a href="#home">홈 · 한눈에 보기</a></li><li><a href="#record">기록하기</a></li><li><a href="#sheet">입력 창</a></li><li><a href="#menu">자주 쓰는 메뉴</a></li><li><a href="#sitter">AI 베이비시터</a></li><li><a href="#report">육아 리포트</a></li><li><a href="#feedlog">수유일지</a></li><li><a href="#info">육아정보</a></li><li><a href="#calendar">일정</a></li><li><a href="#local">우리동네 · 병원·약국</a></li><li><a href="#market">나눔장터</a></li><li><a href="#growth">성장 그래프</a></li><li><a href="#more">더보기 · 가족 공유</a></li></ol></nav>
+<main class="guide">
+<section class="g" id="start">
+  <figure><img src="/guide/img/00-login.jpg" alt="시작하기 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">01</p>
+    <h2>시작하기</h2>
+    <p class="sub">가입과 첫 설정</p>
+    <p>이메일로 가입하면 바로 시작할 수 있어요. 초대를 받았다면 초대 코드로 우리 가족 공간에 들어와요.</p>
+    <ol><li><b>처음이에요 · 이메일로 가입</b>을 눌러 이메일과 비밀번호(8자 이상)를 정해요.</li><li>아기 이름과 생일(또는 출산 예정일)을 넣으면 접종·검진 일정이 자동으로 만들어져요.</li><li>휴대폰 브라우저 메뉴에서 <b>홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</li><li>쌍둥이·형제는 <b>더보기 › 아기 정보</b>에서 아기를 더 추가해요.</li></ol>
+  </div>
+</section>
+<section class="g" id="home">
+  <figure><img src="/guide/img/01-home.jpg" alt="홈 · 한눈에 보기 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">02</p>
+    <h2>홈 · 한눈에 보기</h2>
+    <p class="sub">지금 아기 상태</p>
+    <p>홈 맨 위에 마지막 수유와 다음 수유 예상 시간이 나와요. 아래 동그라미 세 개는 오늘 수유·잠·기저귀를 아기의 평소 값과 비교해 보여 줘요.</p>
+    <ol><li>쌍둥이·형제는 위쪽 아기 이름을 눌러 바꿔요.</li><li><b>대시보드 / AI 베이비시터</b> 버튼으로 홈 보기 방식을 고를 수 있어요.</li><li>동그라미를 누르면 지난 7일 그래프가 열려요.</li><li>38℃ 이상 체온을 적으면 맨 위에 야간·응급 소아과 바로가기가 떠요.</li></ol>
+  </div>
+</section>
+<section class="g" id="record">
+  <figure><img src="/guide/img/02-record.jpg" alt="기록하기 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">03</p>
+    <h2>기록하기</h2>
+    <p class="sub">큰 버튼 한 번으로 기록</p>
+    <p>자주 쓰는 기록 8가지가 큰 버튼으로 모여 있어요. 버튼 아래 작은 글씨는 마지막 기록이 언제였는지 알려 줘요.</p>
+    <ol><li><b>수유·기저귀·체온·이유식·약</b>: 누르면 입력 창이 열려요.</li><li><b>잠들었어요</b>: 누르는 순간 잠든 시간이 적히고, 버튼이 <b>깼어요</b>로 바뀌어 잔 시간을 재요.</li><li><b>접종</b>: 맞힌 접종을 날짜와 함께 완료로 표시해요.</li><li><b>더보기</b>: 유축·키·몸무게·목욕·메모·건강 기록.</li><li><b>사진 찍어 기록하기</b>: 젖병 눈금·체온계·체중계·손으로 쓴 기록지를 찍으면 AI베베가 읽어서 채워 줘요. 기록지는 20~40초쯤 걸려요.</li></ol>
+  </div>
+</section>
+<section class="g" id="sheet">
+  <figure><img src="/guide/img/03-feed-sheet.jpg" alt="입력 창 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">04</p>
+    <h2>입력 창</h2>
+    <p class="sub">몇 번만 누르면 끝</p>
+    <p>입력 창은 아래에서 올라와요. 자주 쓰는 값이 버튼으로 나와 있어 타자를 칠 일이 거의 없어요.</p>
+    <ol><li>분유·모유·유축 중 고르고, 양은 <b>− / +</b> 또는 60·90·120ml 버튼으로 정해요.</li><li>모유는 왼쪽·오른쪽 타이머로 재요. 앱을 닫아도 타이머는 이어져요.</li><li><b>언제</b>에서 10분 전·30분 전처럼 지난 시간도 바로 고를 수 있어요.</li><li>저장 직후 뜨는 <b>되돌리기</b>로 실수한 기록을 바로 지워요.</li></ol>
+  </div>
+</section>
+<section class="g" id="menu">
+  <figure><img src="/guide/img/04-menu.jpg" alt="자주 쓰는 메뉴 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">05</p>
+    <h2>자주 쓰는 메뉴</h2>
+    <p class="sub">오늘 기록과 바로가기</p>
+    <p>홈 아래쪽에는 오늘 기록 3개, 곧 다가오는 일정, 자주 쓰는 메뉴 8개가 있어요.</p>
+    <ol><li>기록을 누르면 시간과 내용을 고치거나 지울 수 있어요.</li><li><b>수유일지·육아 리포트·성장 그래프·접종 일정·병원·약국·추천 식단·병원 기록지·첫 음식</b>으로 바로 가요.</li><li>가족이 남긴 기록도 실시간으로 함께 보여요.</li></ol>
+  </div>
+</section>
+<section class="g" id="sitter">
+  <figure><img src="/guide/img/05-sitter.jpg" alt="AI 베이비시터 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">06</p>
+    <h2>AI 베이비시터</h2>
+    <p class="sub">말하듯 적고, 물어보기</p>
+    <p>홈에서 <b>AI 베이비시터</b>를 고르면 대화 화면이 돼요. 있었던 일을 말하듯 적으면 AI베베가 기록하고, 궁금한 건 우리 아기 기록을 보고 답해요.</p>
+    <ol><li>예: "방금 분유 120 먹었어", "응가 했어, 노란색", "지금 잠들었어".</li><li>마이크 버튼으로 말로 적고, 카메라 버튼으로 사진을 보낼 수 있어요.</li><li><b>지금 할 일</b>에 다음 수유·이유식·접종처럼 챙길 일이 나와요. <b>오늘 정리·분석</b>으로 하루 요약을 받아요.</li><li><b>24시간 알림 켜기</b>를 누르면 앱을 닫아도 휴대폰으로 알려 줘요.</li><li>AI베베의 답은 진단이 아닌 참고 정보예요. 걱정되면 소아청소년과 전문의와 상담해 주세요.</li></ol>
+  </div>
+</section>
+<section class="g" id="report">
+  <figure><img src="/guide/img/06-report.jpg" alt="육아 리포트 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">07</p>
+    <h2>육아 리포트</h2>
+    <p class="sub">일간 · 주간 · 월간</p>
+    <p>기록이 쌓이면 수유·분유 양·잠·쉬·응가·이유식을 그래프로 정리해 줘요.</p>
+    <ol><li>위쪽 <b>일간·주간·월간</b>으로 기간을 바꾸고, ‹ › 로 지난 기간을 봐요.</li><li>지난 기간과 비교해 늘었는지 줄었는지 알려 줘요. 하루하루 달라도 괜찮아요.</li></ol>
+  </div>
+</section>
+<section class="g" id="feedlog">
+  <figure><img src="/guide/img/07-feedlog.jpg" alt="수유일지 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">08</p>
+    <h2>수유일지</h2>
+    <p class="sub">하루 수유를 표로</p>
+    <p>분유·모유·유축·이유식을 <b>일간·주간·월간</b>으로 모아 봐요. 먹은 순서와 간격이 함께 나와 병원에 갈 때 보여 주기 좋아요.</p>
+    
+  </div>
+</section>
+<section class="g" id="info">
+  <figure><img src="/guide/img/08-info.jpg" alt="육아정보 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">09</p>
+    <h2>육아정보</h2>
+    <p class="sub">월령에 맞춘 정보</p>
+    <p>아래 탭의 <b>육아정보</b>에서 우리 아기 월령에 맞춘 이유식 식단, 예방접종 현황, 다음 영유아검진을 봐요.</p>
+    <ol><li>접종 달력에서 국가예방접종 중 몇 개를 맞았는지 한눈에 확인해요.</li><li>권장 시기가 지난 접종은 빨간색으로 표시돼요.</li></ol>
+  </div>
+</section>
+<section class="g" id="calendar">
+  <figure><img src="/guide/img/09-calendar.jpg" alt="일정 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">10</p>
+    <h2>일정</h2>
+    <p class="sub">접종·검진·병원 예약</p>
+    <p>아래 탭의 <b>일정</b>에서 달력으로 일정을 관리해요. 가장 먼저 챙길 일이 맨 위에 나와요.</p>
+    <ol><li><b>안내문으로 등록</b>: 어린이집·병원 안내문을 찍으면 날짜와 내용을 읽어 일정으로 넣어요.</li><li><b>구글 캘린더 연결</b>로 가족 캘린더와 함께 볼 수 있어요.</li><li>날짜를 누르고 <b>+ 일정 추가</b>로 직접 넣어요.</li></ol>
+  </div>
+</section>
+<section class="g" id="local">
+  <figure><img src="/guide/img/10-local.jpg" alt="우리동네 · 병원·약국 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">11</p>
+    <h2>우리동네 · 병원·약국</h2>
+    <p class="sub">가까운 소아과와 약국</p>
+    <p>아래 탭의 <b>우리동네</b>에서 가까운 소아과와 약국을 찾아요. 건강보험심사평가원 공개 자료(전국 병의원 및 약국 현황)를 바탕으로 해요.</p>
+    <ol><li><b>지금 진료 중·소아과 전문의·야간·휴일·소아 야간·휴일 진료·주차</b>로 골라 봐요.</li><li>병원을 누르면 진료시간, 전화, 길찾기가 나와요.</li><li>진료시간은 바뀔 수 있으니 가기 전에 전화로 확인해 주세요.</li><li><b>동네 육아방</b>에서 이웃 부모와 이야기를 나눠요.</li></ol>
+  </div>
+</section>
+<section class="g" id="market">
+  <figure><img src="/guide/img/11-market.jpg" alt="나눔장터 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">12</p>
+    <h2>나눔장터</h2>
+    <p class="sub">동네 육아용품 나눔·거래</p>
+    <p>아래 탭의 <b>나눔장터</b>에서 동네 이웃과 육아용품을 나누고 사고팔아요. 우리 아기 월령에 맞는 물건이 먼저 보여요.</p>
+    <ol><li><b>+ 물건 올리기</b>에서 사진을 올리면 AI베베가 이름·상태·가격 초안을 써 줘요.</li><li>마음에 드는 물건은 <b>채팅</b>으로 이야기해요. 무료 나눔·문고리 거래도 골라 볼 수 있어요.</li></ol>
+  </div>
+</section>
+<section class="g" id="growth">
+  <figure><img src="/guide/img/12-growth.jpg" alt="성장 그래프 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">13</p>
+    <h2>성장 그래프</h2>
+    <p class="sub">키·몸무게 기록</p>
+    <p>홈의 <b>더보기 › 키·몸무게</b>로 적으면 몸무게·키·머리둘레 그래프에 그려져요. 질병관리청 소아청소년 성장도표의 백분위 선과 함께 볼 수 있어요.</p>
+    
+  </div>
+</section>
+<section class="g" id="more">
+  <figure><img src="/guide/img/13-more.jpg" alt="더보기 · 가족 공유 화면" width="390" height="844"></figure>
+  <div class="tx">
+    <p class="no">14</p>
+    <h2>더보기 · 가족 공유</h2>
+    <p class="sub">가족 초대와 설정</p>
+    <p>오른쪽 위 메뉴(☰)에서 아기 정보, 가족 공유, 알림, 병원 기록지, 계정·동네를 설정해요.</p>
+    <ol><li><b>가족 공유</b>에서 초대 코드를 만들어 배우자·조부모·도우미를 초대하고, 볼 수 있는 범위를 정해요.</li><li><b>병원 기록지</b>는 의사에게 보여 줄 요약을 만들고, 기간을 정한 공유 링크로 보내요.</li><li><b>AI 베이비시터 알림</b>에서 밤 알림, 아침 브리핑·밤 정리를 켜고 끌 수 있어요.</li></ol>
+  </div>
+</section>
+<div class="tip"><b>도움이 필요하면</b><br>
+아기가 숨쉬기 힘들어하거나 경련, 의식이 흐린 경우는 바로 119에 연락하세요. 베이비픽과 AI베베의 정보는 참고용이며 진단이나 처방을 대신하지 않아요.<br>
+앱 사용 문의: prototie@prototie.net · 070-8028-2660</div>
+</main>
+<footer class="footer">
+  <div style="max-width:1080px;margin:0 auto">
+    <div class="links"><a href="/terms/">서비스 이용약관</a><a href="/privacy/"><b>개인정보처리방침</b></a><a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=5898603334" target="_blank" rel="noopener">사업자정보확인</a></div>
+    (주)프로토타이 · 대표이사 박승현 · 사업자등록번호 589-86-03334 · 통신판매업신고 제2025-서울강남-03320호<br>
+    서울시 강남구 논현로79길 48-1, 작심오피스빌딩 3층 · prototie@prototie.net · 070-8028-2660
+  </div>
+</footer>
+</body>
+</html>
