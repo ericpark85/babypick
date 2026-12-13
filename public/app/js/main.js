@@ -6,6 +6,7 @@ let route = { name: '', parts: [], q: new URLSearchParams() };
 let pendingJoin = null;
 
 // ---- fragments handed over by redirects --------------------------------------------------------
+let joinLink = false;
 function takeFragment() {
   const hs = location.hash.slice(1);
   if (hs.startsWith('oauth=')) {
@@ -19,6 +20,7 @@ function takeFragment() {
     sessionStorage.setItem('bp_msg', decodeURIComponent(hs.slice(12)));
     history.replaceState(null, '', '/app/');
   } else if (hs.startsWith('join')) {
+    joinLink = true;
     pendingJoin = decodeURIComponent(hs.split('=')[1] || '') || '';
     sessionStorage.setItem('bp_join', pendingJoin);
     history.replaceState(null, '', '/app/');
@@ -42,7 +44,10 @@ async function boot() {
   try { S.config = await api('/api/config'); } catch { S.config = { providers: {} }; }
   if (!S.tokens) return authScreen();
   try { await loadMe(); } catch (e) { if (e.status === 401) return authScreen(); return offlineScreen(e); }
-  if (pendingJoin !== null && pendingJoin !== undefined) return joinScreen(pendingJoin);
+  // a typed or linked code joins right away; an empty box only matters when this load came from a 초대 코드로 참여 link
+  if (pendingJoin) return joinScreen(pendingJoin, { auto: true });
+  if (pendingJoin === '' && joinLink) return joinScreen('');
+  if (pendingJoin === '') { sessionStorage.removeItem('bp_join'); pendingJoin = null; }
   if (!S.me.babies.length && !S.me.family_id) return onboarding();
   start();
 }
@@ -97,7 +102,7 @@ function authScreen(mode = 'login') {
     h('h2', null, mode === 'signup' ? '가입하고 기록을 시작해요' : '다시 만나서 반가워요'),
     h('p', { class: 'muted' }, '아기 기록은 초대한 가족만 볼 수 있어요.'),
     msg ? h('div', { class: 'notice warn', style: { margin: '10px 0' } }, msg) : null,
-    pendingJoin !== null && pendingJoin !== undefined ? h('div', { class: 'notice info', style: { margin: '10px 0' } }, '로그인하면 가족 초대 코드를 입력할 수 있어요.') : null,
+    joinBox(mode),
     anySocial ? h('div', { class: 'sns' },
       p.kakao ? h('button', { class: 'btn kakao', onclick: social('kakao') }, '카카오로 계속하기') : null,
       p.google ? h('button', { class: 'btn google', onclick: social('google') }, 'Google로 계속하기') : null,
@@ -266,20 +271,51 @@ function addAnother(last, twin) {
     babyForm(init, (body) => api('/api/babies', { body }), { cta: '이 아기도 등록하기', multi: !twin, done: async (bodies) => { await loadMe(); moreBabies(bodies[bodies.length - 1]); } })));
 }
 
-function joinScreen(code) {
-  const inp = h('input', { type: 'text', value: code || '', placeholder: '8자리 코드', maxlength: 12, style: { textTransform: 'uppercase', letterSpacing: '.15em', fontSize: '20px', textAlign: 'center' } });
+// 초대 코드가 있어요: typed before signing in; kept for this tab, and used the moment sign-in or sign-up finishes
+function joinBox(mode) {
+  const has = pendingJoin !== null && pendingJoin !== undefined;
+  const inp = h('input', { type: 'text', value: pendingJoin || '', placeholder: '초대 코드 8자리', maxlength: 12, autocomplete: 'off', 'aria-label': '초대 코드', style: { textTransform: 'uppercase', letterSpacing: '.15em', textAlign: 'center', fontWeight: 800 } });
+  const save = () => { const v = inp.value.trim().toUpperCase(); pendingJoin = v; sessionStorage.setItem('bp_join', v); };
+  inp.addEventListener('input', save);
+  const box = h('div', { class: 'join-box' + (has ? ' open' : '') },
+    h('button', { type: 'button', class: 'join-toggle', 'aria-expanded': String(has), onclick: () => {
+      const open = !box.classList.contains('open');
+      box.classList.toggle('open', open); box.querySelector('.join-toggle').setAttribute('aria-expanded', String(open));
+      if (open) { save(); inp.focus(); } else { pendingJoin = null; sessionStorage.removeItem('bp_join'); }
+    } }, h('b', null, '가족에게 받은 초대 코드가 있어요'), h('span', { class: 'chev' }, '›')),
+    h('div', { class: 'join-in' }, inp,
+      h('p', { class: 'muted' }, mode === 'signup' ? '가입을 마치면 바로 초대한 가족 공간에 들어가요.' : '로그인하면 바로 초대한 가족 공간에 들어가요. 처음이면 아래 ‘이메일로 가입’을 눌러 주세요.')));
+  return box;
+}
+
+export function joinScreen(code, opts = {}) {
+  const inp = h('input', { type: 'text', value: code || '', placeholder: '8자리 코드', maxlength: 12, autocomplete: 'off', style: { textTransform: 'uppercase', letterSpacing: '.15em', fontSize: '20px', textAlign: 'center' } });
+  const err = h('div', { class: 'notice warn hide', style: { margin: '0 0 10px' } });
+  // opened from inside the app, this screen replaced the shell: reload to get it back
+  const resume = (hash) => { location.hash = hash; if (shellBuilt) location.reload(); else start(); };
+  const leave = () => { sessionStorage.removeItem('bp_join'); pendingJoin = null; if (S.me?.family_id) resume(opts.back || '#today'); else onboarding(); };
+  const go = h('button', { class: 'btn primary block', style: { minHeight: '50px' }, onclick: busy(async () => {
+    err.classList.add('hide');
+    const v = inp.value.trim().toUpperCase();
+    if (!v) { inp.focus(); throw new Error('초대 코드를 입력해 주세요.'); }
+    let r;
+    try { r = await api('/api/family/join', { body: { code: v } }); } catch (e) { err.textContent = e.message || '초대 코드를 확인해 주세요.'; err.classList.remove('hide'); return; }
+    sessionStorage.removeItem('bp_join'); pendingJoin = null;
+    await loadMe();
+    const msg = r.family_name ? `${r.family_name}에 참여했어요.` : '가족 공간에 참여했어요.';
+    if (shellBuilt) sessionStorage.setItem('bp_toast', msg); else toast(msg);
+    resume('#today');
+  }) }, '참여하기');
   clear(app).append(h('div', { class: 'auth' },
     h('div', { class: 'logo' }, h('img', { src: '/icon.svg', alt: '' }), '베이비픽'),
     h('h2', null, '가족 공간에 참여하기'),
     h('p', { class: 'muted' }, '초대한 가족이 알려 준 코드를 입력하세요. 참여하면 아기 기록을 함께 보고 남길 수 있어요.'),
     field('초대 코드', inp),
-    h('button', { class: 'btn primary block', style: { minHeight: '50px' }, onclick: busy(async () => {
-      const r = await api('/api/family/join', { body: { code: inp.value.trim().toUpperCase() } });
-      sessionStorage.removeItem('bp_join'); pendingJoin = null;
-      await loadMe(); toast(r.family_name ? `${r.family_name}에 참여했어요.` : '가족 공간에 참여했어요.');
-      location.hash = '#today'; start();
-    }) }, '참여하기'),
-    h('p', { class: 'center', style: { marginTop: '14px' } }, h('button', { class: 'linkbtn', onclick: () => { sessionStorage.removeItem('bp_join'); pendingJoin = null; S.me?.family_id ? start() : onboarding(); } }, '나중에 할게요'))));
+    err,
+    go,
+    S.me?.family_id && S.me.babies.length ? h('p', { class: 'muted', style: { fontSize: '13px', marginTop: '10px' } }, '다른 가족 공간에 참여하면 그 공간이 지금 보는 공간이 돼요.') : null,
+    h('p', { class: 'center', style: { marginTop: '14px' } }, h('button', { class: 'linkbtn', onclick: leave }, opts.back ? '← 돌아가기' : '나중에 할게요'))));
+  if (opts.auto && code) go.click();
 }
 
 // ---- shell --------------------------------------------------------------------------------------
@@ -288,6 +324,7 @@ let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
 const TABS = [['today', '홈', 'today'], ['info', '육아정보', 'book'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
 
 function start() {
+  const said = sessionStorage.getItem('bp_toast'); if (said) { sessionStorage.removeItem('bp_toast'); setTimeout(() => toast(said), 300); }
   buildShell();
   openSocket();
   flushQueue();

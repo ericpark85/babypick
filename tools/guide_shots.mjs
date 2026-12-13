@@ -19,8 +19,8 @@ const shot = async (name) => { const r = await send('Page.captureScreenshot', { 
 const go = async (hash, wait = 2500) => { await ev(`location.hash=${JSON.stringify(hash)}; window.scrollTo(0,0)`); await sleep(wait); };
 // signed out: the sign-in screen
 await send('Page.navigate', { url: 'http://127.0.0.1:8800/app/' }); await sleep(3000);
-await ev('localStorage.clear(); location.reload()'); await sleep(3000); await shot('00-login');
-await ev(`localStorage.setItem('bp_tokens', ${JSON.stringify(tokens)}); localStorage.setItem('bp_home_mode','board'); location.hash='#today'; location.reload()`); await sleep(4500);
+await ev('localStorage.clear(); location.reload()'); await sleep(3000); await ev("document.querySelector('.join-toggle')?.click(); document.activeElement?.blur()"); await sleep(500); await shot('00-login');
+await ev('sessionStorage.clear()'); await ev(`localStorage.setItem('bp_tokens', ${JSON.stringify(tokens)}); localStorage.setItem('bp_home_mode','board'); location.hash='#today'; location.reload()`); await sleep(4500);
 await shot('01-home');
 await ev(`document.querySelector('.rec-grid').scrollIntoView({block:'start'}); window.scrollBy(0,-70)`); await sleep(700); await shot('02-record');
 await ev(`document.querySelector('.rec.feed').click()`); await sleep(1500); await shot('03-feed-sheet');

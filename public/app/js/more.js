@@ -1,13 +1,13 @@
 // Settings: babies, family sharing & roles, neighbourhood, Google, partner codes, account; notifications.
 import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, ago, setTokens, logout, confirmSheet, locate, babyAvatar, emit } from './core.js';
-import { loadMe, babyForm, footer, render } from './main.js';
+import { loadMe, babyForm, footer, render, joinScreen } from './main.js';
 
 const ROLE = { ADMIN: '관리자', PARENT: '부모', HELPER: '도우미' };
 
 export async function more(el, route) {
   const sub = route.parts[1];
   if (sub === 'babies') return babies(el, route.parts[2]);
-  if (sub === 'family') return family(el);
+  if (sub === 'family') return family(el, route.q.get('invite') === '1');
   if (sub === 'google') return google(el);
   if (sub === 'account') return account(el);
   const u = S.me.user;
@@ -15,6 +15,7 @@ export async function more(el, route) {
   el.append(
     h('div', { class: 'card row', style: { marginBottom: '14px' } }, h('div', { class: 'grow' }, h('b', null, u.name), h('div', { class: 'muted', style: { fontSize: '13px' } }, u.email || ({ kakao: '카카오 로그인', google: 'Google 로그인', apple: 'Apple 로그인' }[u.provider] || ''))),
       h('span', { class: 'chip' }, ROLE[S.me.family_role] || '')),
+    inviteCard(),
     h('div', { class: 'list' },
       li('#more/babies', '아기 정보', S.me.babies.map((b) => b.name).join(', ') || '등록된 아기 없음'),
       li('#more/family', '가족 공유', '배우자·조부모·도우미 초대와 권한'),
@@ -35,6 +36,17 @@ export async function more(el, route) {
       u.role === 'admin' ? h('a', { class: 'li', href: '/admin/' }, h('span', { class: 'x' }, '운영 관리자 콘솔'), h('span', { class: 'chev' }, '›')) : null),
     h('button', { class: 'btn block', style: { marginTop: '16px' }, onclick: () => logout() }, '로그아웃'),
     footer());
+}
+
+// 가족 초대: the two things people look for in 마이페이지 — make a code (admins) and type a code (everyone)
+function inviteCard() {
+  const admin = S.me.family_role === 'ADMIN';
+  return h('div', { class: 'card invite-card' },
+    h('b', null, '가족 초대'),
+    h('p', { class: 'muted' }, admin ? '배우자·조부모·돌봄 선생님에게 초대 코드를 보내면 같은 기록을 함께 봐요.' : '초대 코드는 가족 관리자가 만들 수 있어요. 받은 코드가 있으면 입력해 주세요.'),
+    h('div', { class: 'row' },
+      admin ? h('a', { class: 'btn primary', href: '#more/family?invite=1' }, '초대 코드 만들기') : null,
+      h('button', { class: 'btn' + (admin ? '' : ' primary'), onclick: () => joinScreen('', { back: '#more' }) }, '받은 코드 입력')));
 }
 
 function sitterAlerts() { const w = h('div'); import('./sitter.js').then((m) => w.append(m.alertsBox())).catch(() => {}); return w; }
@@ -80,7 +92,7 @@ async function babies(el, id) {
     S.me.family_role !== 'HELPER' ? h('a', { class: 'btn block', style: { marginTop: '12px' }, href: '#more/babies/new' }, '+ 아기 추가 (쌍둥이·형제)') : null);
 }
 
-async function family(el) {
+async function family(el, focusInvite = false) {
   const load = async () => {
     const r = await api('/api/family');
     const admin = r.my_role === 'ADMIN';
@@ -90,7 +102,7 @@ async function family(el) {
         h('div', { class: 'x' }, h('b', null, m.name, m.user_id === r.me ? ' (나)' : ''), h('small', { class: 'muted' }, [m.label, m.last_seen_at ? `최근 접속 ${ago(m.last_seen_at)}` : null, m.status !== 'active' ? '해제됨' : null].filter(Boolean).join(' · '))),
         h('span', { class: 'chip ' + (m.role === 'ADMIN' ? 'brand' : m.role === 'HELPER' ? 'warn' : 'sky') }, ROLE[m.role]),
         admin && m.user_id !== r.me && m.status === 'active' ? h('button', { class: 'btn small ghost', onclick: () => memberSheet(m, load) }, '관리') : null))),
-      admin ? [h('div', { class: 'sec-h' }, h('h3', null, '초대하기')), inviteBox(load),
+      admin ? [h('div', { class: 'sec-h', id: 'invite' }, h('h3', null, '초대하기')), inviteBox(load),
         (r.invites || []).length ? h('div', { class: 'list', style: { marginTop: '10px' } }, ...r.invites.map((iv) => h('div', { class: 'li' },
           h('div', { class: 'x' }, h('b', { style: { letterSpacing: '.1em' } }, iv.code), h('small', { class: 'muted' }, `${ROLE[iv.role]}${iv.label ? ' · ' + iv.label : ''} · ${md(iv.expires_at)}까지`)),
           h('button', { class: 'btn small ghost', onclick: busy(async () => { await api('/api/family/invites/' + iv.code, { method: 'DELETE' }); load(); }) }, '취소')))) : null]
@@ -98,12 +110,13 @@ async function family(el) {
       h('div', { class: 'notice info', style: { marginTop: '14px', fontSize: '13px' } }, h('b', null, '권한 안내'), h('br'), '관리자: 모든 기능 + 초대·권한 관리 · 부모: 모든 기록·기록지·일정 · 도우미: 기록 남기기와 최근 3일 기록 보기만 가능 (성장·기록지·물어보기 대화 비공개)'));
   };
   await load();
+  if (focusInvite) { el.querySelector('#invite')?.scrollIntoView({ block: 'start' }); focusInvite = false; }
 }
 
 function inviteBox(reload) {
   const st = { role: 'PARENT' };
   const label = h('input', { type: 'text', placeholder: '예: 아빠, 외할머니, 이모님', maxlength: 20 });
-  return h('div', { class: 'card' }, seg([['PARENT', '부모'], ['HELPER', '도우미'], ['ADMIN', '공동 관리자']], 'PARENT', (v) => (st.role = v)), h('div', { style: { height: '10px' } }), field('호칭', label),
+  return h('div', { class: 'card invite' }, h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '13.5px' } }, '누구를 초대할지 고르고 호칭을 적은 뒤 코드를 만들어 보내 주세요. 코드는 7일 동안, 한 사람만 쓸 수 있어요.'), seg([['PARENT', '부모'], ['HELPER', '도우미'], ['ADMIN', '공동 관리자']], 'PARENT', (v) => (st.role = v)), h('div', { style: { height: '10px' } }), field('호칭', label),
     h('button', { class: 'btn primary block', onclick: busy(async () => {
       const r = await api('/api/family/invites', { body: { role: st.role, label: label.value.trim() || null } });
       const url = r.link?.startsWith('http') ? r.link : location.origin + (r.link || `/app/#join=${r.code}`);

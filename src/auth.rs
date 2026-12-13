@@ -494,6 +494,10 @@ pub async fn join(cx: &Cx, u: &User, body: Value) -> R<Response> {
         return Err(bad("이미 사용되었거나 만료된 초대 코드예요."));
     }
     let fid = s(&inv, "family_id");
+    // already in this family: a code must not change their role (an admin typing their own PARENT code would demote themselves)
+    if db::one(&cx.db, "SELECT 1 AS x FROM family_members WHERE family_id = ?1 AND user_id = ?2 AND status = 'active'", a![fid.clone(), u.id.clone()]).await?.is_some() {
+        return Err(bad("이미 이 가족 공간에 함께하고 있어요. 이 코드는 다른 가족에게 보내 주세요."));
+    }
     db::batch(
         &cx.db,
         vec![

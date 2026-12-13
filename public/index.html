@@ -33,29 +33,9 @@
   .cta .btn { min-height: 54px; padding: 0 26px; font-size: 16px; }
   .stage { position: relative; max-width: 360px; margin-left: auto; }
   .phone { position: relative; background: var(--bg); color: var(--ink); border-radius: 36px; padding: 16px; box-shadow: 0 0 0 8px #ffffff, 0 30px 60px rgba(30, 90, 70, .18); }
-  .phone .who { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-  .phone .who span.av { width: 36px; height: 36px; border-radius: 50%; background: var(--deep); color: var(--sun); display: grid; place-items: center; font: 800 16px var(--font); }
-  .phone .who b { font: 800 17px var(--font); display: block; letter-spacing: -.03em; }
-  .phone .who small { font-size: 12px; font-weight: 600; }
-  .prings { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--paper); border-radius: 20px; box-shadow: var(--shadow); padding: 12px 4px 10px; margin-bottom: 8px; text-align: center; }
-  .prings div { position: relative; }
-  .prings svg { width: 58px; height: 58px; display: block; margin: 0 auto; }
-  .prings b { position: absolute; left: 0; right: 0; top: 18px; font: 300 18px/1 var(--font); letter-spacing: -.04em; }
-  .prings b small { font-size: 9px; font-weight: 600; color: var(--ink-3); }
-  .prings span { display: block; font-size: 11.5px; font-weight: 700; margin-top: 4px; }
-  .prings em { display: block; font-style: normal; font-size: 10px; color: var(--ink-3); }
-  .pcard { background: var(--paper); border-radius: 20px; padding: 16px; color: var(--ink); box-shadow: var(--shadow); }
-  .pcard .s { font: 600 11.5px var(--font); color: var(--ink-3); letter-spacing: .04em; }
-  .pcard .b { font: 300 32px/1.15 var(--font); letter-spacing: -.04em; color: var(--ink); margin-top: 4px; }
-  .pquick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-  .pquick div { text-align: center; font-size: 11.5px; font-weight: 700; background: #fff; border-radius: 16px; padding: 10px 2px 8px; box-shadow: var(--shadow); }
-  .pquick .ic { width: 22px; height: 22px; margin: 2px auto 6px; }
   .ic { display: grid; place-items: center; }
   .ic { color: var(--ink); }
   .ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  .pline { display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--line); padding: 10px 2px; font-size: 13px; font-weight: 600; }
-  .pline .ic { width: 20px; height: 20px; flex: none; color: var(--ink-2); }
-  .pline small { margin-left: auto; font-weight: 600; }
   .stats { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--deep-line); }
   .stats div { padding: 22px 0 30px; }
   .stats b { display: block; font: 300 44px/1.1 var(--font); letter-spacing: -.04em; color: var(--on-deep); }
@@ -82,6 +62,22 @@
   .faq summary::after { content: "+"; font-weight: 300; font-size: 22px; line-height: 1; color: var(--link); }
   .faq details[open] summary::after { content: "−"; }
   .faq p { color: var(--ink-2); margin: 10px 0 0; }
+  .phone.shot { padding: 0; overflow: hidden; aspect-ratio: 390 / 720; }
+  .phone.shot img { width: 100%; height: auto; display: block; }
+  .tour { display: grid; grid-auto-flow: column; grid-auto-columns: 220px; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 14px; scrollbar-width: thin; }
+  .tour figure { margin: 0; scroll-snap-align: start; }
+  .tour img { width: 100%; height: auto; border-radius: 24px; border: 1px solid var(--line); display: block; background: #fff; aspect-ratio: 390 / 844; object-fit: cover; }
+  .tour figcaption { font-size: 14px; color: var(--ink-2); margin-top: 10px; line-height: 1.5; }
+  .tour figcaption b { display: block; font-size: 16px; color: var(--ink); }
+  .how { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: s; }
+  .how li { counter-increment: s; background: #fff; border-radius: 20px; padding: 20px; border: 1px solid var(--line); }
+  .how li::before { content: "0" counter(s); display: block; font: 300 34px/1 var(--font); color: var(--link); margin-bottom: 10px; }
+  .how li > b { font-size: 18px; }
+  .how p { color: var(--ink-2); font-size: 15px; margin: 6px 0 0; line-height: 1.6; }
+  .invited { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--brand-soft, #e6f6ef); border-radius: 20px; padding: 18px 20px; }
+  .invited p { margin: 4px 0 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.6; }
+  .invited .btn { flex: none; }
+  @media (max-width: 860px) { .how { grid-template-columns: 1fr; } .invited { flex-direction: column; align-items: stretch; } .tour { grid-auto-columns: 62%; } }
   @media (max-width: 480px) { .topbar-simple .ghost { display: none; } }
   @media (max-width: 860px) {
     .hero { grid-template-columns: 1fr; gap: 36px; padding-top: 24px; }
@@ -114,7 +110,7 @@
 <div class="band">
 <header class="topbar-simple">
   <a class="logo" href="/"><img src="/icon.svg" alt="">베이비픽</a>
-  <nav class="row"><a class="btn small ghost" href="#features">무엇을 하나요</a><a class="btn small ghost" href="/guide/">사용 가이드</a><a class="btn small ghost" href="#safety">안심 약속</a><a class="btn small primary" href="/app/">시작하기</a></nav>
+  <nav class="row"><a class="btn small ghost" href="#screens">화면 보기</a><a class="btn small ghost" href="#start">시작 방법</a><a class="btn small ghost" href="/guide/">사용 가이드</a><a class="btn small ghost" href="#safety">안심 약속</a><a class="btn small primary" href="/app/">시작하기</a></nav>
 </header>
 
   <section class="hero">
@@ -129,20 +125,8 @@
       <p style="margin:12px 0 0;font-size:14.5px"><a href="/guide/" style="font-weight:700">처음이세요? 화면별 사용 가이드 보기 ›</a> <span style="color:var(--ink-3)">·</span> <a href="/guide/babypick-guide.pdf" download style="color:var(--ink-3)">PDF</a></p>
       <p class="note">설치 없이 웹에서 바로 쓰고, 홈 화면에 추가하면 앱처럼 열려요.</p>
     </div>
-    <div class="stage" aria-hidden="true">
-      <div class="phone">
-        <div class="who"><span class="av">콩</span><span><b>콩이</b><small class="muted">태어난 지 42일째</small></span></div>
-        <div class="prings"><div><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="var(--line)" stroke-width="6"/><circle cx="38" cy="38" r="32" fill="none" stroke="var(--m-feed)" stroke-width="6" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="76" transform="rotate(-90 38 38)"/></svg><b>5<small>번</small></b><span>수유</span><em>평소 8번</em></div><div><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="var(--line)" stroke-width="6"/><circle cx="38" cy="38" r="32" fill="none" stroke="var(--m-sleep)" stroke-width="6" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="90" transform="rotate(-90 38 38)"/></svg><b>8.2<small>시간</small></b><span>잠</span><em>평소 15시간</em></div><div><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="var(--line)" stroke-width="6"/><circle cx="38" cy="38" r="32" fill="none" stroke="var(--m-diaper)" stroke-width="6" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="60" transform="rotate(-90 38 38)"/></svg><b>4<small>번</small></b><span>기저귀</span><em>평소 6번</em></div></div>
-        <div class="pcard"><div class="s">오늘의 한 가지 · 마지막 수유</div><div class="b">2시간 10분 전</div><div style="font-size:12.5px;color:var(--ink-2);margin-top:6px">보통 3시간마다 먹어요</div></div>
-        <div class="pquick">
-          <div><span class="ic feed"><svg><use href="#i-bottle"/></svg></span>분유</div>
-          <div><span class="ic diaper"><svg><use href="#i-drop"/></svg></span>쉬</div>
-          <div><span class="ic sleep"><svg><use href="#i-moon"/></svg></span>잠들었어요</div>
-          <div><span class="ic health"><svg><use href="#i-thermo"/></svg></span>체온</div>
-        </div>
-        <div class="pline"><span class="ic feed"><svg><use href="#i-bottle"/></svg></span>분유 140ml<small class="muted">오후 2:10 · 엄마</small></div>
-        <div class="pline"><span class="ic sleep"><svg><use href="#i-moon"/></svg></span>낮잠 1시간 20분<small class="muted">오후 12:30 · 아빠</small></div>
-      </div>
+    <div class="stage">
+      <div class="phone shot"><img src="/guide/img/01-home.jpg" alt="베이비픽 홈 화면: 마지막 수유, 오늘 수유·잠·기저귀, 큰 기록 버튼" width="390" height="844"></div>
     </div>
   </section>
   <div class="stats" aria-label="한눈에 보기">
@@ -152,6 +136,21 @@
   </div>
 </div>
 <main>
+  <section class="sec" id="screens">
+    <span class="over">화면 미리 보기</span>
+    <h2>이런 화면으로 써요</h2>
+    <p class="ink2" style="max-width:640px;margin:0 0 18px">자주 하는 일은 큰 버튼 한 번, 나머지는 아래 메뉴에서 찾을 수 있어요. 옆으로 넘겨 보세요.</p>
+    <div class="tour" tabindex="0" aria-label="화면 미리 보기">
+      <figure><img src="/guide/img/02-record.jpg" alt="기록하기 화면" loading="lazy" width="390" height="844"><figcaption><b>기록하기</b>수유·기저귀·잠·체온을 큰 버튼 한 번으로</figcaption></figure>
+      <figure><img src="/guide/img/05-sitter.jpg" alt="AI 베이비시터 화면" loading="lazy" width="390" height="844"><figcaption><b>AI 베이비시터</b>말하듯 적으면 기록되고, 궁금한 건 물어봐요</figcaption></figure>
+      <figure><img src="/guide/img/06-report.jpg" alt="육아 리포트 화면" loading="lazy" width="390" height="844"><figcaption><b>육아 리포트</b>일간·주간·월간 그래프로 한눈에</figcaption></figure>
+      <figure><img src="/guide/img/09-calendar.jpg" alt="일정 화면" loading="lazy" width="390" height="844"><figcaption><b>일정</b>접종·검진을 알아서 채우고 알려 줘요</figcaption></figure>
+      <figure><img src="/guide/img/10-local.jpg" alt="병원·약국 화면" loading="lazy" width="390" height="844"><figcaption><b>병원·약국</b>지금 진료 중인 소아과와 약국</figcaption></figure>
+      <figure><img src="/guide/img/11-market.jpg" alt="나눔장터 화면" loading="lazy" width="390" height="844"><figcaption><b>나눔장터</b>개월 수에 맞는 동네 육아용품</figcaption></figure>
+    </div>
+    <p style="margin:16px 0 0"><a href="/guide/" style="font-weight:700">화면별 자세한 설명은 사용 가이드에서 ›</a></p>
+  </section>
+
   <section class="sec" id="features">
     <span class="over">무엇을 하나요</span>
     <h2>육아에 필요한 건 여기 다 있어요</h2>
@@ -175,14 +174,17 @@
     </div>
   </section>
 
-  <section class="sec">
-    <span class="over">함께 쓰기</span>
-    <h2>가족 모두 같은 화면을 봐요</h2>
-    <div class="steps">
-      <div>아기를 등록하면 접종·검진 일정이 자동으로 채워져요.</div>
-      <div>초대 코드로 배우자·조부모·돌봄 선생님을 불러요.</div>
-      <div>누가 기록하든 모두의 화면에 바로 보여요.</div>
-      <div>돌봄 선생님 권한은 언제든 한 번에 끊을 수 있어요.</div>
+  <section class="sec" id="start">
+    <span class="over">이렇게 시작해요</span>
+    <h2>3분이면 가족 모두 함께 써요</h2>
+    <ol class="how">
+      <li><b>이메일로 가입</b><p>시작하기를 누르고 이메일과 비밀번호만 정하면 돼요. 설치는 필요 없어요.</p></li>
+      <li><b>아기 소개</b><p>이름과 생일을 넣으면 국가예방접종·영유아검진 일정이 자동으로 채워져요. 쌍둥이·형제도 함께 등록해요.</p></li>
+      <li><b>가족 초대</b><p>오른쪽 위 메뉴(☰) › <b>가족 초대 › 초대 코드 만들기</b>로 코드를 보내면 배우자·조부모·돌봄 선생님이 같은 기록을 봐요.</p></li>
+    </ol>
+    <div class="invited">
+      <div><b>초대 코드를 받으셨나요?</b><p>시작하기 화면에서 <b>‘가족에게 받은 초대 코드가 있어요’</b>를 누르고 코드를 넣은 뒤 가입하거나 로그인하면 바로 가족 공간에 들어가요.</p></div>
+      <a class="btn primary" href="/app/#join">초대 코드로 참여하기</a>
     </div>
   </section>
 

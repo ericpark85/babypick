@@ -80,6 +80,9 @@ r = await api('POST', '/api/family/invites', { role: 'HELPER', label: '이모님
 r = await api('POST', '/api/family/join', { code: 'WRONG123' }, B); check('bad code rejected', r.s >= 400, r.j);
 r = await api('POST', '/api/family/join', { code: CODE }, B); check('dad joins', r.s === 200, r.j);
 r = await api('POST', '/api/family/join', { code: HCODE }, H); check('helper joins', r.s === 200, r.j);
+r = await api('POST', '/api/family/invites', { role: 'HELPER', label: '자기 코드' }, A);
+r = await api('POST', '/api/family/join', { code: r.j.code }, A); check('admin cannot re-join own family with a code', r.s === 400, r.j);
+r = await api('GET', '/api/me', undefined, A); check('admin keeps admin role', r.j.family_role === 'ADMIN', r.j.family_role);
 r = await api('GET', '/api/family', undefined, A); check('members = 3', (r.j.members || []).length === 3, r.j);
 const helperMember = (r.j.members || []).find(m => m.role === 'HELPER');
 

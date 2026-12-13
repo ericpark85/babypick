@@ -588,3 +588,19 @@ body.sitter-on main.view { padding-bottom: 0; }
 .rec-grid + .photo-rec { margin-top: 10px; }
 .photo-rec + * { margin-top: 12px; }
 @media (max-width: 350px) { .rec b { font-size: 13px; } .rec .ic { width: 26px; height: 26px; } }
+
+/* 초대 코드가 있어요 (sign-in / sign-up) */
+.join-box { background: var(--paper); border: 1.5px solid var(--line); border-radius: 16px; margin: 14px 0 6px; overflow: hidden; }
+.join-toggle { width: 100%; border: 0; background: none; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; }
+.join-toggle .chev { color: var(--ink-3); transition: transform .15s; }
+.join-box.open .join-toggle .chev { transform: rotate(90deg); }
+.join-in { display: none; padding: 0 16px 14px; }
+.join-box.open .join-in { display: block; }
+.join-in input { width: 100%; font-size: 18px; }
+.join-in p { font-size: 12.5px; margin: 8px 0 0; }
+.join-box.open { border-color: var(--brand); }
+.invite-card { margin-bottom: 14px; }
+.invite-card > b { font-size: 16px; }
+.invite-card p { font-size: 13.5px; margin: 4px 0 12px; }
+.invite-card .row { gap: 8px; }
+.invite-card .row > * { flex: 1; justify-content: center; text-align: center; }
