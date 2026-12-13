@@ -125,7 +125,7 @@ async function drawPlaces(box) {
         : h('p', { class: 'ink2' }, '지금 진료 중인 소아과를 근처에서 찾지 못했어요.'),
       h('div', { class: 'row wrap', style: { marginTop: '10px' } },
         h('a', { class: 'btn small', href: '#local?filter=night' }, '야간·휴일'),
-        h('a', { class: 'btn small', href: '#local?filter=moonlight' }, '달빛어린이병원'),
+        h('a', { class: 'btn small', href: '#local?filter=moonlight' }, '소아 야간·휴일 진료'),
         h('a', { class: 'btn small', href: '#local?kind=pharmacy' }, '약국')),
       r.note ? h('p', { class: 'muted', style: { fontSize: '12px', marginTop: '8px' } }, r.note) : null);
   } catch (e) {

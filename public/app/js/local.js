@@ -2,7 +2,8 @@
 import { S, api, h, clear, toast, fail, busy, field, sheet, seg, ago, md, hm, locate, pickFile, uploadImage, confirmSheet } from './core.js';
 import { loadMe } from './main.js';
 
-const FILTERS = [['open', '지금 진료 중'], ['night', '야간·휴일'], ['moonlight', '달빛어린이병원'], ['checkup', '영유아검진'], ['nursing', '수유실'], ['parking', '주차'], ['', '전체']];
+// 소아 야간·휴일 = HIRA's 소아 야간·휴일진료기관 (달빛어린이병원 포함). 영유아검진 is not in the public file, so no chip for it.
+const FILTERS = [['open', '지금 진료 중'], ['ped', '소아과 전문의'], ['night', '야간·휴일'], ['moonlight', '소아 야간·휴일 진료'], ['parking', '주차'], ['nursing', '수유실'], ['', '전체']];
 
 function topSwitch(active) {
   return h('div', { class: 'seg', style: { marginBottom: '12px' } },
@@ -67,8 +68,9 @@ export function placeRow(p) {
   const badges = [];
   if (p.open_now === true) badges.push(h('span', { class: 'chip sage' }, '진료 중'));
   if (p.open_now === false) badges.push(h('span', { class: 'chip' }, '진료 종료'));
-  if (p.is_moonlight) badges.push(h('span', { class: 'chip sky' }, '달빛'));
-  else if (p.is_night) badges.push(h('span', { class: 'chip sky' }, '야간'));
+  if (p.is_moonlight) badges.push(h('span', { class: 'chip sky' }, '소아 야간'));
+  else if (p.is_night) badges.push(h('span', { class: 'chip sky' }, '야간·휴일'));
+  if (p.kind === 'hospital' && p.is_pediatric) badges.push(h('span', { class: 'chip brand' }, '소아과 전문의'));
   if (p.wait) badges.push(h('span', { class: 'chip warn' }, `대기 ${p.wait.count ?? '?'}명 · ${p.wait.ago_min}분 전${p.wait.onsite ? ' · 현장' : ''}`));
   return h('button', { class: 'li', onclick: () => placeSheet(p.id) },
     h('div', { class: 'x' }, h('b', { class: 'ell' }, p.name), h('small', { class: 'muted ell' }, `${p.distance_km < 1 ? Math.round(p.distance_km * 1000) + 'm' : p.distance_km + 'km'} · ${p.addr || ''}`), h('div', { class: 'row wrap', style: { gap: '4px', marginTop: '4px' } }, ...badges)),

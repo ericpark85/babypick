@@ -88,8 +88,8 @@ fn open_now(hours: &Value) -> Option<bool> {
     let dow = ((t.div_euclid(DAY) + 4).rem_euclid(7)) as usize; // 1970-01-01 was Thursday
     let key = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][dow];
     let hm = (t.rem_euclid(DAY) / MIN) as i64;
-    let slot = hours.get(key)?;
-    let arr = slot.as_array()?;
+    // a known weekly schedule with nothing for today means closed today (only a missing schedule is "unknown")
+    let Some(arr) = hours.get(key).and_then(|v| v.as_array()) else { return Some(false) };
     let p = |v: &Value| v.as_str().and_then(|x| x.parse::<i64>().ok()).map(|x| (x / 100) * 60 + x % 100);
     let (o, c) = (p(arr.first()?)?, p(arr.get(1)?)?);
     Some(hm >= o && hm < c)
@@ -106,9 +106,10 @@ pub async fn places(cx: &Cx, u: &User, q: Value) -> R<Response> {
     let rows = db::all(
         &cx.db,
         "SELECT p.*, (SELECT COUNT(*) FROM place_tags t WHERE t.place_id = p.id AND t.tag = '수유실') AS nursing,
-                (SELECT COUNT(*) FROM place_tags t WHERE t.place_id = p.id AND t.tag = '주차') AS parking
-         FROM places p WHERE p.kind = ?1 AND p.lat BETWEEN ?2 AND ?3 AND p.lng BETWEEN ?4 AND ?5 AND (?6 IS NULL OR p.name LIKE '%' || ?6 || '%') LIMIT 400",
-        a![kind, a1, a2, b1, b2, os(&q, "q")],
+                (SELECT COUNT(*) FROM place_tags t WHERE t.place_id = p.id AND t.tag = '주차') AS parking_tags
+         FROM places p WHERE p.kind = ?1 AND p.lat BETWEEN ?2 AND ?3 AND p.lng BETWEEN ?4 AND ?5 AND (?6 IS NULL OR p.name LIKE '%' || ?6 || '%')
+         ORDER BY (p.lat - ?7) * (p.lat - ?7) + (p.lng - ?8) * (p.lng - ?8) * 0.64 LIMIT 400",
+        a![kind, a1, a2, b1, b2, os(&q, "q"), lat, lng],
     )
     .await?;
     let ids: Vec<String> = rows.iter().map(|p| s(p, "id")).collect();
@@ -125,8 +126,9 @@ pub async fn places(cx: &Cx, u: &User, q: Value) -> R<Response> {
             "night" => i(&p, "is_night") == 1 || i(&p, "is_moonlight") == 1,
             "moonlight" => i(&p, "is_moonlight") == 1,
             "checkup" => i(&p, "checkup") == 1,
+            "ped" => i(&p, "is_pediatric") == 1,
             "nursing" => i(&p, "nursing") > 0,
-            "parking" => i(&p, "parking") > 0,
+            "parking" => i(&p, "parking") == 1 || i(&p, "parking_tags") > 0,
             _ => true,
         };
         if !keep {
@@ -137,7 +139,9 @@ pub async fn places(cx: &Cx, u: &User, q: Value) -> R<Response> {
         p["hours"] = hours;
         out.push(p);
     }
-    out.sort_by(|x, y| f(x, "distance_km").partial_cmp(&f(y, "distance_km")).unwrap());
+    // 지금 진료 중: places we know are open come first, then those without hours data (call ahead), each by distance
+    let known_open = |p: &Value| if filter == "open" && p["open_now"] != json!(true) { 1 } else { 0 };
+    out.sort_by(|x, y| known_open(x).cmp(&known_open(y)).then(f(x, "distance_km").partial_cmp(&f(y, "distance_km")).unwrap()));
     out.truncate(60);
     // Attach the freshest wait report (2h TTL) for the list badges.
     if !ids.is_empty() {
@@ -148,10 +152,13 @@ pub async fn places(cx: &Cx, u: &User, q: Value) -> R<Response> {
             }
         }
     }
-    ok(json!({
-        "places": out, "live_source": live, "kind": kind,
-        "note": if live { "건강보험심사평가원 병원·약국 정보 + 이웃 제보" } else { "지금은 베이비픽이 직접 확인한 병원·약국만 보여요. 곧 전국 정보가 더해져요." },
-    }))
+    let file = db::kv_get(&cx.db, "places:hira_file").await?;
+    let note = match (live, file) {
+        (true, _) => "출처: 건강보험심사평가원 병원·약국 정보 + 이웃 제보. 진료시간은 바뀔 수 있으니 가기 전에 전화로 확인해 주세요.".to_string(),
+        (false, Some(v)) => format!("출처: 건강보험심사평가원 전국 병의원 및 약국 현황({v}) + 이웃 제보. 진료시간은 바뀔 수 있으니 가기 전에 전화로 확인해 주세요."),
+        (false, None) => "지금은 베이비픽이 직접 확인한 병원·약국만 보여요.".to_string(),
+    };
+    ok(json!({ "places": out, "live_source": live, "kind": kind, "note": note }))
 }
 
 /// 가중 평균: 최근 제보일수록 큰 가중치 (2시간 TTL 안에서 선형 감소).
