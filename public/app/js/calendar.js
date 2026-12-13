@@ -96,7 +96,7 @@ export async function calendar(el) {
   return off;
 }
 
-function row(s, reload) {
+export function row(s, reload) {
   const [label, cls] = TYPE[s.type] || TYPE.CUSTOM;
   return h('button', { class: 'sched' + (s.is_completed ? ' done' : '') + (s.overdue ? ' overdue' : '') + (s.uncertain ? ' uncertain' : ''), style: { width: '100%', border: 0, borderTop: '1px solid var(--line-2)', background: s.uncertain ? 'var(--warn-soft)' : 'none', textAlign: 'left', cursor: 'pointer', font: 'inherit' }, onclick: () => detail(s, reload) },
     h('div', { class: 'd' }, h('b', null, s.is_completed ? '완료' : dday(s.start_at)), h('small', { class: 'muted' }, md(s.start_at))),
@@ -105,7 +105,7 @@ function row(s, reload) {
     h('span', { class: 'chip ' + cls }, label));
 }
 
-function detail(s, reload) {
+export function detail(s, reload) {
   const done = !!s.is_completed;
   const date = h('input', { type: 'date', value: kstDate(), max: kstDate() });
   sheet(s.title, (close) => h('div', null,

@@ -19,7 +19,7 @@ body { background: #e4f4ed; }
 .badge { position: absolute; top: 5px; right: 5px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; box-shadow: 0 0 0 2px var(--bg); }
 .offline-bar { background: var(--warn-soft); color: var(--warn); font-size: 13px; font-weight: 600; padding: 8px 16px; }
 
-main.view { flex: 1; padding: 6px 16px calc(env(safe-area-inset-bottom) + 100px); }
+main.view { flex: 1; padding: 6px 16px calc(env(safe-area-inset-bottom) + 150px); }
 main.view.chatmode { padding-bottom: 0; display: flex; flex-direction: column; }
 
 /* bottom tab bar: one flat bar on a hairline; the open tab gets a leaf mark on top */
@@ -212,7 +212,7 @@ input[type=range] { width: 100%; accent-color: var(--brand); height: 28px; }
 .msg.user { align-items: flex-end; }
 .msg.user .b { background: var(--brand); color: var(--brand-ink); border-bottom-right-radius: 8px; }
 .msg.assistant { padding-left: 40px; position: relative; }
-.msg.assistant::before { content: ""; position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; background: var(--deep) url("/icon.svg") center/32px no-repeat; }
+.msg.assistant::before { content: ""; position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; background: url("/app/bebe.svg") center/32px no-repeat; }
 .msg.assistant .b { background: var(--paper); box-shadow: var(--shadow); border-top-left-radius: 8px; }
 .msg.red .b { background: var(--red-soft); box-shadow: none; }
 .msg .meta { font-size: 11px; color: var(--ink-3); margin-top: 4px; display: flex; gap: 8px; align-items: center; }
@@ -353,3 +353,70 @@ button.li { width: 100%; border-left: 0; border-right: 0; border-bottom: 0; back
 .flabel { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
 .kid-card { margin: 0 0 14px; padding: 18px 16px 4px; }
 .kid-card .pic-pick { margin-top: 0; }
+
+/* ---- AI베베: floating button on every screen + chat panel ---- */
+.bebe-fab { position: fixed; right: max(16px, calc(50% - 264px)); bottom: calc(env(safe-area-inset-bottom) + 80px); z-index: 26; display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--pill); padding: 5px 16px 5px 5px; background: var(--paper, #fff); color: var(--ink, #23302c); font: 800 14px var(--font); letter-spacing: -.02em; box-shadow: 0 6px 20px rgba(20, 70, 55, .2), 0 0 0 1px var(--line); cursor: pointer; }
+.bebe-fab:active { transform: scale(.96); }
+.bebe-face { display: inline-block; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; flex: none; }
+.bebe-face svg { width: 100%; height: 100%; display: block; }
+main.view:has(.fab) ~ .bebe-fab { bottom: calc(env(safe-area-inset-bottom) + 146px); }
+body.bebe-open .bebe-fab { display: none; }
+.bebe-bg { position: fixed; inset: 0; z-index: 90; background: rgba(20, 45, 38, .38); display: flex; justify-content: center; align-items: flex-end; animation: fade .15s; }
+.bebe { width: 100%; max-width: 560px; height: calc(100% - 28px); height: calc(100dvh - 28px); background: var(--bg); border-radius: 24px 24px 0 0; display: flex; flex-direction: column; overflow: hidden; animation: up .22s cubic-bezier(.2, .9, .3, 1.1); }
+.bebe-h { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 14px; border-bottom: 1px solid var(--line-2); background: var(--paper); }
+.bebe-h .bebe-face { width: 40px; height: 40px; }
+.bebe-h b { display: block; font-size: 17px; letter-spacing: -.02em; }
+.bebe-h small { display: block; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+.bebe-h .btn.small { padding: 6px 9px; font-size: 12px; }
+.bebe-h .icon-btn { font-size: 18px; color: var(--ink-2); }
+.bebe-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; }
+.bebe-body .disc { flex: none; }
+.bebe-body .msgs { flex: 1; min-height: 0; overflow-y: auto; }
+.bebe-body .composer { position: static; padding-bottom: calc(env(safe-area-inset-bottom) + 12px); }
+@media (max-width: 380px) { .bebe-h .btn.small { padding: 6px 7px; } .bebe-h small { display: none; } }
+
+/* ---- photo input ---- */
+.photo-rec { width: 100%; margin-top: 10px; display: flex; align-items: center; gap: 12px; border: 1.5px dashed var(--deep-2, #c2ecdb); background: var(--paper); border-radius: var(--radius); padding: 14px 16px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
+.photo-rec svg { width: 26px; height: 26px; color: var(--link); flex: none; }
+.photo-rec b { display: block; font-size: 15px; }
+.photo-rec small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 600; margin-top: 2px; }
+.photo-rec:active { transform: scale(.99); }
+.photo-in { margin-bottom: 12px; }
+.photo-btn { display: inline-flex; align-items: center; gap: 6px; }
+.photo-btn svg { width: 18px; height: 18px; }
+.scan-note { display: flex; gap: 12px; align-items: center; margin-top: 10px; background: var(--brand-soft); border-radius: 16px; padding: 10px 12px; }
+.scan-note.warn { background: var(--warn-soft); }
+.scan-note img { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; flex: none; }
+.scan-note b { display: block; font-size: 14px; }
+.scan-note small { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+
+/* ---- 육아정보 ---- */
+.page-h { margin: 6px 2px 12px; font-size: 24px; letter-spacing: -.03em; }
+.info-search { margin-bottom: 14px; }
+.info-search input { min-height: 48px; border-radius: var(--pill); padding-left: 18px; background: var(--paper); }
+.info-card { margin-bottom: 12px; }
+.info-card h3 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+.more-link { font-size: 13px; font-weight: 700; color: var(--link); }
+.big-line { font-size: 17px; font-weight: 700; margin: 4px 0 6px; }
+.meal-today { display: grid; gap: 6px; }
+.meal-line { display: flex; align-items: center; gap: 10px; background: var(--milk); border-radius: 14px; padding: 10px 12px; }
+.meal-line small { width: 38px; flex: none; color: var(--ink-3); font-weight: 700; font-size: 12px; }
+.meal-line b { flex: 1; font-size: 15px; }
+.progress { height: 8px; border-radius: 4px; background: var(--line-2); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--brand); border-radius: 4px; }
+.next-shot { display: flex; align-items: center; gap: 12px; background: var(--milk); border-radius: 16px; padding: 12px 14px; color: inherit; text-decoration: none; }
+.next-shot .dd { flex: none; min-width: 56px; text-align: center; font-weight: 800; color: var(--link); font-size: 15px; }
+.next-shot.over .dd { color: var(--red); }
+.next-shot b { display: block; }
+.next-shot small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 600; }
+.list.flat { box-shadow: none; margin: 0 -16px; border-radius: 0; background: none; }
+.list.flat .li:first-child { border-top: 0; }
+.meal-row { align-items: flex-start; flex-wrap: wrap; }
+.meal-acts { display: flex; gap: 6px; width: 100%; justify-content: flex-end; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.facts div { background: var(--milk); border-radius: 14px; padding: 10px; }
+.facts small { display: block; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+.facts b { display: block; font-size: 14px; margin-top: 2px; }
+:root[data-theme="night"] .bebe-fab { background: #141414; box-shadow: 0 6px 20px rgba(0, 0, 0, .6), 0 0 0 1px var(--line); }
+:root[data-theme="night"] .bebe-bg { background: rgba(0, 0, 0, .72); }
+@media print { .bebe-fab { display: none !important; } }

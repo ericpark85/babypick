@@ -201,6 +201,10 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
         _ => "MANUAL",
     };
     let out = add_log(cx, u, &baby_id, &cat, body.get("value").unwrap_or(&json!({})), at, end, source, os(&body, "image_id"), os(&body, "client_id")).await?;
+    // a value read from a photo and changed by the parent before saving counts as a correction
+    if b(&body, "ai_corrected") {
+        crate::ai::quality(cx, &s(&body, "ai_kind"), false, true).await?;
+    }
     ok(json!({ "log": out }))
 }
 
@@ -421,9 +425,25 @@ pub async fn context_text(cx: &Cx, bb: &Value) -> R<String> {
     for v in vac {
         t += &format!("- 최근 접종: {} ({})\n", s(&v, "title"), day_str_kst(i(&v, "completed_at")));
     }
-    let foods = db::all(&cx.db, "SELECT ingredient, status FROM foods WHERE baby_id = ?1 AND status IN ('testing','suspect','allergy')", a![s(bb, "id")]).await?;
-    if !foods.is_empty() {
-        t += &format!("- 이유식 테스트/주의 재료: {}\n", foods.iter().map(|x| format!("{}({})", s(x, "ingredient"), s(x, "status"))).collect::<Vec<_>>().join(", "));
+    // food status in plain words, so answers never mix up what is tested and what is safe
+    let foods = db::all(&cx.db, "SELECT ingredient, status FROM foods WHERE baby_id = ?1", a![s(bb, "id")]).await?;
+    let list = |st: &[&str]| foods.iter().filter(|x| st.contains(&s(x, "status").as_str())).map(|x| s(x, "ingredient")).collect::<Vec<_>>().join(", ");
+    let (ok_, testing, bad) = (list(&["ok"]), list(&["testing"]), list(&["suspect", "allergy"]));
+    if !ok_.is_empty() {
+        t += &format!("- 이유식: 먹어 보고 문제없던 재료 = {ok_}\n");
+    }
+    if !testing.is_empty() {
+        t += &format!("- 이유식: 지금 3일 반응을 지켜보는 새 재료 = {testing}\n");
+    }
+    if !bad.is_empty() {
+        t += &format!("- 이유식: 반응이 있었거나 알레르기라 피할 재료 = {bad}\n");
+    }
+    let months = kids::effective_age_days(bb).map(|d| months_between(0, d)).unwrap_or(0);
+    let si = kids::stage_info(months);
+    t += &format!("- 이유식 단계: {} (하루 {}번, {}, {})\n", si.stage, si.meals, si.amount, si.texture);
+    let next = db::all(&cx.db, "SELECT title, type, start_at FROM schedules WHERE baby_id = ?1 AND type IN ('VACCINE','CHECKUP') AND is_completed = 0 AND COALESCE(window_end, start_at) >= ?2 ORDER BY start_at LIMIT 4", a![s(bb, "id"), now()]).await?;
+    for n in next {
+        t += &format!("- 다가오거나 지금 챙길 {}: {} (권장 시작 {})\n", if s(&n, "type") == "VACCINE" { "접종" } else { "검진" }, s(&n, "title"), day_str_kst(i(&n, "start_at")));
     }
     Ok(t)
 }
@@ -490,6 +510,12 @@ pub async fn foods(cx: &Cx, u: &User, q: Value) -> R<Response> {
         .filter(|x| !tried.iter().any(|t| t == x))
         .take(6)
         .collect();
+    let known: Vec<String> = rows.iter().filter(|r| matches!(s(r, "status").as_str(), "ok" | "testing")).map(|r| s(r, "ingredient")).collect();
+    let mut avoid: Vec<String> = rows.iter().filter(|r| matches!(s(r, "status").as_str(), "suspect" | "allergy")).map(|r| s(r, "ingredient")).collect();
+    if let Value::Array(al) = pj(&bb, "allergies") {
+        avoid.extend(al.iter().filter_map(|x| x.as_str()).map(|x| x.trim().to_string()).filter(|x| !x.is_empty()));
+    }
+    let plan = kids::week_plan(months, today_kst(), &known, &avoid, !testing.is_empty());
     ok(json!({
         "stage": stage, "guide": guide, "months": months,
         "menu": kids::food_menu(months),
@@ -497,6 +523,7 @@ pub async fn foods(cx: &Cx, u: &User, q: Value) -> R<Response> {
         "allergy": rows.iter().filter(|r| matches!(s(r, "status").as_str(), "suspect" | "allergy")).map(|r| s(r, "ingredient")).collect::<Vec<_>>(),
         "next_new": if testing.is_empty() { suggestions } else { vec![] },
         "testing_note": if testing.is_empty() { String::new() } else { format!("'{}' 테스트 중이에요. 끝나면 다음 새 재료를 추가하세요.", s(testing[0], "ingredient")) },
+        "plan": plan,
     }))
 }
 

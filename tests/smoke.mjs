@@ -62,6 +62,12 @@ r = await api('PATCH', '/api/babies/' + BABY, { avatar: 'evil"><script>' }, A); 
 r = await api('GET', '/api/me', undefined, A); check('bad avatar not stored', r.j.babies.find((b) => b.id === BABY).avatar === null, r.j.babies);
 r = await api('POST', '/api/media', { data: PNG, mime: 'image/png', kind: 'photo' }, H);
 r = await api('PATCH', '/api/babies/' + BABY, { photo_id: r.j.id }, A); check("someone else's photo refused", r.s === 403, r.j);
+// 육아정보: weekly weaning plan, and the photo-read endpoint (model may be off locally → 503, never a crash)
+r = await api('GET', '/api/foods?baby_id=' + BABY, undefined, A); check('foods returns a 7-day plan', r.s === 200 && r.j.plan?.days?.length === 7 && 'meals_per_day' in r.j.plan, r.j.plan);
+r = await api('POST', '/api/media', { data: PNG, mime: 'image/png', kind: 'photo' }, H);
+r = await api('POST', '/api/scan', { image_id: r.j.id }, A); check("scan refuses someone else's photo", r.s === 403 || r.s === 404, r);
+r = await api('POST', '/api/scan', {}, A); check('scan needs a photo', r.s === 400, r.j);
+r = await api('POST', '/api/scan', { image_id: PHOTO, kind: 'bottle' }, A); check('scan: own photo read or model-off message', r.s === 200 ? r.j.category === 'FEEDING' : (r.s === 503 && /AI베베/.test(r.j.error || r.j.message || '')), r);
 r = await api('PATCH', '/api/babies/' + TWIN, { archive: true }, A); check('archive twin', r.s === 200, r.j);
 r = await api('PATCH', '/api/me', { current_baby_id: BABY }, A);
 r = await api('GET', '/api/schedules?baby_id=' + BABY, undefined, A);

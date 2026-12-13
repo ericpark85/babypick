@@ -1,5 +1,5 @@
 // Boot, auth/onboarding screens, app shell and hash router.
-import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile, bebeSvg } from './core.js';
 
 const app = document.getElementById('app');
 let route = { name: '', parts: [], q: new URLSearchParams() };
@@ -72,7 +72,7 @@ function authScreen(mode = 'login') {
   const consent = h('div', { class: mode === 'signup' ? '' : 'hide' },
     h('label', { class: 'check' }, c1, h('span', null, '(필수) ', h('a', { href: '/terms/', target: '_blank' }, '서비스 이용약관'), '에 동의합니다.')),
     h('label', { class: 'check' }, c2, h('span', null, '(필수) ', h('a', { href: '/privacy/', target: '_blank' }, '개인정보 수집·이용'), '(아기 건강 기록 포함)에 동의합니다.')),
-    h('label', { class: 'check' }, c3, h('span', null, '(필수) 도우미 답변은 의학적 진단이 아닌 참고 정보이며, 응급 시 119·의료기관에 먼저 연락해야 함을 이해했습니다.')));
+    h('label', { class: 'check' }, c3, h('span', null, '(필수) AI베베 답변은 의학적 진단이 아닌 참고 정보이며, 응급 시 119·의료기관에 먼저 연락해야 함을 이해했습니다.')));
   const submit = busy(async (e) => {
     e.preventDefault?.();
     if (mode === 'signup' && !(c1.checked && c2.checked && c3.checked)) throw new Error('필수 항목에 모두 동의해 주세요.');
@@ -281,7 +281,8 @@ function joinScreen(code) {
 
 // ---- shell --------------------------------------------------------------------------------------
 let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
-const TABS = [['today', '오늘', 'today'], ['chat', '물어보기', 'ask'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
+// 물어보기 moved to the AI베베 floating button; its tab became 육아정보 (식단·접종·소아과 in one place)
+const TABS = [['today', '오늘', 'today'], ['info', '육아정보', 'book'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
 
 function start() {
   buildShell();
@@ -297,7 +298,9 @@ function buildShell() {
   topEl = h('header', { class: 'top' });
   mainEl = h('main', { class: 'view', id: 'view' });
   tabsEl = h('nav', { class: 'tabs', 'aria-label': '주요 메뉴' });
-  clear(app).append(topEl, offEl, mainEl, tabsEl);
+  const fab = h('button', { class: 'bebe-fab', 'aria-label': 'AI베베에게 물어보기', onclick: () => import('./chat.js').then((m) => m.openBebe()).catch(fail) });
+  fab.innerHTML = `<span class="bebe-face">${bebeSvg()}</span><b>AI베베</b>`;
+  clear(app).append(topEl, offEl, mainEl, fab, tabsEl);
   window.addEventListener('hashchange', render);
   window.addEventListener('online', () => { S.online = true; drawOffline(); flushQueue(); });
   window.addEventListener('offline', () => { S.online = false; drawOffline(); });
@@ -346,7 +349,7 @@ const views = {
   growth: () => import('./health.js').then((m) => m.growth),
   foods: () => import('./health.js').then((m) => m.foods),
   reports: () => import('./health.js').then((m) => m.reports),
-  chat: () => import('./chat.js').then((m) => m.chat),
+  info: () => import('./info.js').then((m) => m.info),
   calendar: () => import('./calendar.js').then((m) => m.calendar),
   local: () => import('./local.js').then((m) => m.local),
   community: () => import('./local.js').then((m) => m.community),
@@ -359,6 +362,14 @@ let cleanup = null, renderSeq = 0;
 export async function render() {
   parseRoute();
   if (!S.me) return;
+  // old links to the 물어보기 screen (#chat, #chat?q=…) open the AI베베 panel over 오늘
+  if (route.name === 'chat') {
+    const q = route.q.get('q');
+    history.replaceState(null, '', '#today');
+    render();
+    import('./chat.js').then((m) => m.openBebe(q ? { text: q } : {})).catch(fail);
+    return;
+  }
   drawTop(); drawTabs();
   const seq = ++renderSeq;
   try { cleanup?.(); } catch {}
@@ -374,7 +385,7 @@ export async function render() {
     if (seq !== renderSeq) { try { c?.(); } catch {} return; }
     cleanup = c || null;
     clear(mainEl).append(el);
-    if (!route.name.startsWith('chat')) window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
   } catch (e) {
     if (seq !== renderSeq) return;
     clear(mainEl).append(h('div', { class: 'notice red' }, e.message || '화면을 불러오지 못했어요.'), h('button', { class: 'btn', style: { marginTop: '10px' }, onclick: render }, '다시 시도'));

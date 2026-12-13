@@ -1,5 +1,5 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, uploadImage } from './core.js';
 import { needBaby } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
@@ -65,7 +65,9 @@ export async function today(el) {
             oneTap('SLEEP', {}, '잠든 시간'), h('span', { class: 'go' }, icon('moon'), '잠들었어요')),
         careCard('health', ['health', 'thermo'], '체온', t.max_temp ? `${t.max_temp.toFixed(1)}℃` : '안 쟀어요', t.max_temp ? tempMeaning(t.max_temp).text : '열이 나 보이면 재 주세요',
           () => tempSheet(load), h('span', { class: 'go' }, icon('plus'), '재기'))),
-      h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, '말로 적기 →')),
+      h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
+        h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·체온계·체중계·수유 기록지'))),
+      h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, 'AI베베에게 말로 적기 →')),
       h('div', { class: 'more-rec' },
         mini(['health', 'pill'], '약', () => medSheet(load)),
         mini(['food', 'bowl'], '이유식', () => foodSheet(load)),
@@ -201,7 +203,7 @@ function hero(b, sm, reload, redraw, wake) {
   const lastFeed = sm.last?.FEEDING;
   const every = sm.rhythm?.feed_every_min;
   const bt = btGet();
-  const ask = h('a', { class: 'btn', href: '#chat' }, icon('ask'), '물어보기');
+  const ask = h('a', { class: 'btn', href: '#chat' }, icon('ask'), 'AI베베에게 묻기');
   let big, sub, acts;
   if (bt) {
     const sideBtn = (s, l) => h('button', { class: 'btn' + (bt.side === s ? ' on' : ''), onclick: () => { btStart(s); redraw(); } }, l, ' ', h('span', { class: 'num', 'data-bt': s }, clock(btSide(bt, s))));
@@ -282,6 +284,93 @@ function amountPicker(initial, step, presets, unit, max, opt = {}) {
   return st;
 }
 
+// ---- photo input: read a bottle, bowl, thermometer, scale or paper log; the parent always checks before saving ----
+const SCAN_LABEL = { bottle: '젖병 눈금', food: '이유식', thermo: '체온계 화면', scale: '체중계 화면', sheet: '수유 기록지' };
+export async function readPhoto(kind = 'auto') {
+  const f = await pickFile('image/*', kind === 'sheet' ? null : 'environment');
+  if (!f) return null;
+  const up = await uploadImage(f, 'image', kind === 'sheet' ? 1800 : 1280);
+  toast('사진을 읽는 중이에요…');
+  const r = await api('/api/scan', { body: { image_id: up.id, kind } });
+  r.image_url = up.url;
+  return r;
+}
+// the small "사진으로 입력" button inside a record sheet, plus the note that shows what was read
+function photoInput(kind, apply) {
+  const note = h('div');
+  const st = { r: null };
+  const btn = h('button', { type: 'button', class: 'btn small photo-btn', onclick: busy(async () => {
+    const r = await readPhoto(kind);
+    if (!r) return;
+    show(r);
+  }) }, icon('cam'), `${SCAN_LABEL[kind]} 찍어서 입력`);
+  const show = (r) => {
+    st.r = r;
+    const said = r.empty ? '읽지 못했어요' : apply(r);
+    clear(note).append(h('div', { class: 'scan-note' + (r.empty ? ' warn' : '') }, r.image_url ? h('img', { src: r.image_url, alt: '찍은 사진' }) : null,
+      h('div', null, h('b', null, r.empty ? '사진에서 값을 읽지 못했어요' : `사진에서 읽었어요 · ${said}`),
+        h('small', null, r.tip || '맞는지 확인하고, 다르면 고친 뒤 저장해 주세요.'))));
+  };
+  st.el = h('div', { class: 'photo-in' }, btn, note);
+  st.show = show;
+  // what to send with the record: the photo, and whether the parent changed what was read
+  st.extra = (changed) => (st.r && !st.r.empty ? { image_id: st.r.image_id, source: 'PHOTO', ai_kind: 'scan', ai_corrected: !!changed } : {});
+  return st;
+}
+
+// one button on 오늘 (and in AI베베): take any photo, we work out what it is and open the right sheet, prefilled
+export async function photoRecord(reload = () => emit('refresh')) {
+  const r = await readPhoto('auto');
+  if (r) routePhoto(r, reload);
+}
+function routePhoto(r, reload) {
+  const open = { FEEDING: () => feedSheet(null, reload, reload, r), BABY_FOOD: () => foodSheet(reload, r), TEMP: () => tempSheet(reload, r), GROWTH: () => growthSheet(reload, r) }[r.category];
+  if (open && !r.empty) return open();
+  if (r.kind === 'sheet' && r.items?.length) return paperLogSheet(r, reload);
+  // a baby photo, or nothing readable: read it again as a chosen kind, or show it to AI베베
+  sheet('어떤 사진인가요?', (close) => h('div', null,
+    h('div', { class: 'scan-note' + (r.kind === 'baby' ? '' : ' warn') }, h('img', { src: r.image_url, alt: '찍은 사진' }),
+      h('div', null, h('b', null, r.kind === 'baby' ? '아기 사진이네요' : '값을 읽지 못했어요'), h('small', null, r.kind === 'baby' ? '피부·대변 같은 상태는 AI베베에게 보여 주세요. 진단 대신 관찰한 내용을 알려 드려요.' : '아래에서 사진 종류를 고르면 다시 읽어 볼게요.'))),
+    h('div', { class: 'list', style: { marginTop: '12px' } },
+      h('button', { class: 'li', onclick: async () => { close(); const { openBebe } = await import('./chat.js'); openBebe({ image_id: r.image_id, image_url: r.image_url, mode: 'symptom' }); } },
+        h('span', { class: 'x' }, h('b', null, 'AI베베에게 보여주기'), h('small', { class: 'muted' }, '아기 상태·피부·대변 사진')), h('span', { class: 'chev' }, '›')),
+      ...Object.entries(SCAN_LABEL).map(([k, l]) => h('button', { class: 'li', onclick: busy(async () => {
+        const r2 = await api('/api/scan', { body: { image_id: r.image_id, kind: k } });
+        r2.image_url = r.image_url; close();
+        if (r2.empty && k !== 'sheet') toast(r2.tip || '값을 읽지 못했어요. 직접 입력해 주세요.', true);
+        const fn = { bottle: () => feedSheet(null, reload, reload, r2), food: () => foodSheet(reload, r2), thermo: () => tempSheet(reload, r2), scale: () => growthSheet(reload, r2), sheet: () => (r2.items?.length ? paperLogSheet(r2, reload) : toast('기록지에서 읽은 줄이 없어요.', true)) }[k];
+        fn();
+      }) }, h('span', { class: 'x' }, h('b', null, `${l} 사진으로 다시 읽기`)), h('span', { class: 'chev' }, '›'))))));
+}
+// 조리원·병원 수유 기록지: every row becomes a record the parent can untick before saving
+function paperLogSheet(r, reload) {
+  const rows = r.items.map((it) => ({ ...it, on: true }));
+  const label = (it) => {
+    const v = it.value;
+    if (it.category === 'FEEDING') return v.kind === 'breast' ? `모유 ${v.minutes}분` : v.kind === 'breast_bottle' ? `유축 모유 ${v.ml}ml` : `분유 ${v.ml}ml`;
+    if (it.category === 'PUMP') return `유축 ${v.ml}ml`;
+    if (it.category === 'DIAPER') return v.poo ? '응가' : '쉬';
+    if (it.category === 'TEMP') return `체온 ${v.c}℃`;
+    return CAT_LABEL[it.category] || '기록';
+  };
+  sheet(`기록지에서 ${rows.length}개를 읽었어요`, (close) => {
+    const go = cta('', async () => {
+      const sel = rows.filter((x) => x.on);
+      if (!sel.length) throw new Error('저장할 줄을 골라 주세요.');
+      for (const it of sel) await saveLog({ category: it.category, value: it.value, logged_at: it.logged_at, image_id: r.image_id, source: 'PHOTO' });
+      close(); toast(`${sel.length}개를 기록했어요.`); reload();
+    });
+    const upd = () => go.set(`${rows.filter((x) => x.on).length}개 기록하기`);
+    upd();
+    return h('div', null,
+      h('div', { class: 'scan-note' }, h('img', { src: r.image_url, alt: '찍은 기록지' }), h('div', null, h('b', null, '시간과 양이 맞는지 확인해 주세요'), h('small', null, r.tip || '잘못 읽은 줄은 체크를 풀면 저장하지 않아요.'))),
+      h('div', { class: 'list', style: { marginTop: '12px' } }, ...rows.map((it) => h('label', { class: 'li' },
+        h('input', { type: 'checkbox', checked: true, onchange: (e) => { it.on = e.target.checked; upd(); } }),
+        h('span', { class: 'x' }, h('b', null, label(it)), h('small', { class: 'muted' }, `${md(it.logged_at)} ${hm(it.logged_at)}`))))),
+      go.el);
+  });
+}
+
 // a primary button whose words say exactly what will happen ("120ml 기록하기")
 function cta(label, fn) { const b = h('button', { class: 'btn primary', onclick: busy(fn) }, label); return { el: h('div', { class: 'actions' }, b), set: (t) => { b.textContent = t; } }; }
 
@@ -308,33 +397,42 @@ function lastValue(cat, key, fallback) {
 function remember(cat, obj) { localStorage.setItem('bp_last_' + cat, JSON.stringify(obj)); }
 
 // 수유: one sheet, three tabs; opens on whatever you fed last time
-function feedSheet(kind, reload, redraw) {
-  const k0 = kind || lastValue('FEEDKIND', 'k', 'formula');
+export function feedSheet(kind, reload, redraw, pre) {
+  const k0 = pre ? 'formula' : kind || lastValue('FEEDKIND', 'k', 'formula');
   const box = h('div');
   return sheet(kind === 'pump' ? '유축' : '수유', (close) => {
     const draw = (k) => {
       if (k !== 'pump') remember('FEEDKIND', { k });
-      clear(box).append(k === 'breast' ? breastBody(close, reload, redraw) : mlBody(k, close, reload));
+      clear(box).append(k === 'breast' ? breastBody(close, reload, redraw) : mlBody(k, close, reload, k === k0 ? pre : null));
     };
     draw(k0);
     return h('div', null, kind === 'pump' ? null : seg([['formula', '분유'], ['breast', '모유'], ['pump', '유축']], k0, draw), box);
   });
 }
 
-function mlBody(k, close, reload) {
+function mlBody(k, close, reload, pre) {
   const pump = k === 'pump';
   const go = cta('', async () => {
     if (!am.v) throw new Error('양을 골라 주세요.');
     remember(pump ? 'PUMP' : 'FEED', { ml: am.v });
-    await submitLog(close, reload, pump ? 'PUMP' : 'FEEDING', pump ? { ml: am.v } : { kind: st.k, ml: am.v }, tp.at);
+    await submitLog(close, reload, pump ? 'PUMP' : 'FEEDING', pump ? { ml: am.v } : { kind: st.k, ml: am.v }, tp.at, ph.extra(ph.r0 != null && ph.r0 !== am.v));
   });
-  const st = { k: 'formula' };
+  const st = { k: pre?.value?.kind === 'breast_bottle' ? 'breast_bottle' : 'formula' };
+  const kindBox = h('div');
+  const drawKind = () => clear(kindBox).append(seg([['formula', '분유'], ['breast_bottle', '유축한 모유']], st.k, (v) => (st.k = v)));
+  drawKind();
+  const ph = photoInput('bottle', (r) => {
+    if (r.value?.ml) { am.v = r.value.ml; am.refresh(); ph.r0 = r.value.ml; }
+    if (!pump && r.value?.kind) { st.k = r.value.kind; drawKind(); }
+    return `${r.value?.ml}ml`;
+  });
   const am = amountPicker(lastValue(pump ? 'PUMP' : 'FEED', 'ml', pump ? 100 : 120), 10, pump ? [60, 100, 150, 200] : [60, 90, 120, 150, 180], 'ml', 400,
     { label: pump ? '유축한 양' : '먹은 양', onChange: (v) => go.set(`${v}ml ${pump ? '유축' : '수유'} 기록하기`) });
   const tp = timePicker();
+  if (pre) setTimeout(() => ph.show(pre));
   return h('div', { style: { marginTop: '12px' } },
-    pump ? null : h('div', { class: 'field', style: { marginBottom: '6px' } }, h('span', null, '젖병에 담은 것'),
-      seg([['formula', '분유'], ['breast_bottle', '유축한 모유']], 'formula', (v) => (st.k = v))),
+    pump ? null : ph.el,
+    pump ? null : h('div', { class: 'field', style: { marginBottom: '6px' } }, h('span', null, '젖병에 담은 것'), kindBox),
     am.el, tp.el, go.el);
 }
 
@@ -418,14 +516,16 @@ function diaperSheet(reload, mode = 'poo') {
   return sheet('기저귀', (close) => { close_ = close; return h('div', null, choice, pooBox, tp.el, go.el); });
 }
 
-function tempSheet(reload) {
+export function tempSheet(reload, pre) {
   const st = { site: lastValue('TEMP', 'site', '귀') };
   const tp = timePicker();
   let go;
   const am = amountPicker(lastValue('TEMP', 'c', 36.8), 0.1, [36.5, 37.0, 37.5, 38.0], '℃', 42, { min: 34, label: '체온', meaning: tempMeaning, onChange: (v) => go?.set(`${v.toFixed(1)}℃ 기록하기`) });
   return sheet('체온', (close) => {
-    go = cta('체온 기록하기', async () => { remember('TEMP', { c: am.v, site: st.site }); await submitLog(close, reload, 'TEMP', { c: am.v, site: st.site }, tp.at); });
-    return h('div', null, am.el,
+    go = cta('체온 기록하기', async () => { remember('TEMP', { c: am.v, site: st.site }); await submitLog(close, reload, 'TEMP', { c: am.v, site: st.site }, tp.at, ph.extra(ph.r0 != null && ph.r0 !== am.v)); });
+    const ph = photoInput('thermo', (r) => { am.v = r.value.c; am.refresh(); ph.r0 = am.v; return `${am.v.toFixed(1)}℃`; });
+    if (pre) setTimeout(() => ph.show(pre));
+    return h('div', null, ph.el, am.el,
       h('div', { class: 'field', style: { marginTop: '14px' } }, h('span', null, '어디서 쟀나요'), seg([['귀', '귀'], ['겨드랑이', '겨드랑이'], ['이마', '이마'], ['항문', '엉덩이']], st.site, (v) => (st.site = v))),
       tp.el, go.el);
   });
@@ -450,14 +550,24 @@ function medSheet(reload) {
     }).el));
 }
 
-function foodSheet(reload) {
+export function foodSheet(reload, pre) {
   const menu = h('input', { type: 'text', placeholder: '예: 소고기 애호박 미음' });
   const ings = h('input', { type: 'text', placeholder: '예: 애호박, 소고기' });
   const st = { amount: lastValue('FOOD', 'g', 0) };
   const amt = amountPicker(st.amount, 10, [30, 50, 80, 100], 'g', 300, { label: '먹은 양' });
   const reaction = h('input', { type: 'text', placeholder: '예: 입 주변이 빨개졌어요' });
   const tp = timePicker();
-  return sheet('이유식', (close) => h('div', null, field('메뉴', menu), field('처음 먹인 재료', ings, '처음 먹는 재료는 3일 동안 반응을 지켜보도록 알려 드려요.'),
+  const ph = photoInput('food', (r) => {
+    const v = r.value || {};
+    if (v.menu) menu.value = v.menu;
+    if (v.ingredients?.length) ings.value = v.ingredients.join(', ');
+    if (v.amount) { amt.v = v.amount; amt.refresh(); }
+    ph.r0 = JSON.stringify([menu.value, ings.value, amt.v]);
+    return [v.menu, v.amount ? `${v.amount}g` : ''].filter(Boolean).join(' · ') || (v.ingredients || []).join(', ');
+  });
+  if (pre?.category === 'BABY_FOOD') setTimeout(() => ph.show(pre));
+  else if (pre) { menu.value = pre.menu || ''; ings.value = (pre.ingredients || []).join(', '); }
+  return sheet('이유식', (close) => h('div', null, ph.el, field('메뉴', menu), field('먹인 재료', ings, '처음 먹는 재료는 3일 동안 반응을 지켜보도록 알려 드려요.'),
     h('div', { class: 'field' }, h('span', null, '먹은 양'), amt.el),
     h('details', { class: 'opt' }, h('summary', null, '이상한 반응이 있었나요?'), h('div', { style: { marginTop: '8px' } }, reaction)),
     tp.el,
@@ -465,23 +575,25 @@ function foodSheet(reload) {
       const v = { menu: menu.value.trim() || null, amount: amt.v || null, unit: 'g', ingredients: ings.value.split(/[,、]/).map((x) => x.trim()).filter(Boolean), reaction: reaction.value.trim() || null };
       if (!v.menu && !v.ingredients.length) throw new Error('메뉴나 재료를 적어 주세요.');
       remember('FOOD', { g: amt.v });
-      await submitLog(close, reload, 'BABY_FOOD', v, tp.at);
+      await submitLog(close, reload, 'BABY_FOOD', v, tp.at, ph.extra(ph.r0 != null && ph.r0 !== JSON.stringify([menu.value, ings.value, amt.v])));
     }).el), { focus: true });
 }
 
-function growthSheet(reload) {
+export function growthSheet(reload, pre) {
   const w = h('input', { type: 'number', step: '0.01', inputmode: 'decimal', placeholder: '예: 6.2' });
   const ht = h('input', { type: 'number', step: '0.1', inputmode: 'decimal', placeholder: '예: 62.5' });
   const hc = h('input', { type: 'number', step: '0.1', inputmode: 'decimal', placeholder: '예: 40.1' });
   const date = h('input', { type: 'date', value: kstDate(), max: kstDate() });
-  return sheet('키·몸무게', (close) => h('div', null,
+  const ph = photoInput('scale', (r) => { w.value = r.value.weight_kg; ph.r0 = String(r.value.weight_kg); return `${r.value.weight_kg}kg`; });
+  if (pre) setTimeout(() => ph.show(pre));
+  return sheet('키·몸무게', (close) => h('div', null, ph.el,
     h('p', { class: 'muted', style: { marginTop: 0, fontSize: '13px' } }, '잰 것만 적어도 돼요.'),
     h('div', { class: 'grid3' }, field('몸무게 kg', w), field('키 cm', ht), field('머리둘레 cm', hc)), field('잰 날', date),
     cta('키·몸무게 저장하기', async () => {
       const v = { weight_kg: w.value ? Number(w.value) : null, height_cm: ht.value ? Number(ht.value) : null, head_cm: hc.value ? Number(hc.value) : null };
       if (!v.weight_kg && !v.height_cm && !v.head_cm) throw new Error('하나 이상 적어 주세요.');
       const at = date.value === kstDate() ? Date.now() : kstMs(date.value, '12:00');
-      await submitLog(close, reload, 'GROWTH', v, at);
+      await submitLog(close, reload, 'GROWTH', v, at, ph.extra(ph.r0 != null && ph.r0 !== w.value));
     }).el));
 }
 

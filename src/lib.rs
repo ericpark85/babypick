@@ -23,6 +23,7 @@ mod notify;
 mod rag;
 mod redflag;
 mod report;
+mod scan;
 mod util;
 
 pub use hub::Hub;
@@ -184,6 +185,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Patch, ["api", "babies", id]) => auth::update_baby(cx, u, id, body(&mut req).await?).await,
         // media
         (Method::Post, ["api", "media"]) => media::upload(cx, u, body(&mut req).await?).await,
+        (Method::Post, ["api", "scan"]) => scan::run(cx, u, body(&mut req).await?).await,
         // care
         (Method::Get, ["api", "care"]) => care::list(cx, u, q).await,
         (Method::Post, ["api", "care"]) => care::create(cx, u, body(&mut req).await?).await,

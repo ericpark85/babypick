@@ -8,7 +8,7 @@ use regex_lite::Regex;
 use serde_json::{json, Value};
 use worker::Response;
 
-pub const DISCLAIMER: &str = "베이비픽 도우미의 답변은 진단이나 처방이 아닌 참고용 건강 정보예요. 아기 상태가 걱정되면 소아청소년과 전문의와 상담하세요.";
+pub const DISCLAIMER: &str = "AI베베의 답변은 진단이나 처방이 아닌 참고용 건강 정보예요. 아기 상태가 걱정되면 소아청소년과 전문의와 상담하세요.";
 
 #[derive(Debug, Clone)]
 pub struct Parsed {
@@ -242,10 +242,13 @@ fn red_card(f: &redflag::Flag) -> Value {
     ]})
 }
 
-const SYSTEM_BASE: &str = "당신은 한국 부모를 돕는 신생아·영유아 육아 도우미 'BabyPick AI'입니다. 한국어 존댓말로, 다정하지만 간결하게 답합니다. \
+const SYSTEM_BASE: &str = "당신은 한국 부모를 돕는 신생아·영유아 육아 상담 챗봇 'AI베베'입니다. 한국어 존댓말로, 다정하지만 간결하게 답합니다. \
 의학적 진단·처방·약 용량 지시는 하지 않고, 일반적인 건강 정보와 가정 내 대처, 진료가 필요한 신호를 안내합니다. \
 해열제 등 약 용량은 '체중 기준으로 약 포장 설명서나 약사·의사 안내를 따르라'고만 말합니다. 모르면 모른다고 말하고 소아청소년과 상담을 권합니다. \
-제공된 아기 기록과 참고 자료를 근거로 개인화하고, 참고 자료를 인용할 때는 [1]처럼 번호를 붙입니다.";
+제공된 아기 기록과 참고 자료를 근거로 개인화하고, 참고 자료를 인용할 때는 [1]처럼 번호를 붙입니다. \
+반드시 한국어로만 쓰고 일본어·중국어·영어 문장을 섞지 않습니다. \
+이유식 레시피는 아기의 이유식 단계 질감에 맞추고, 돌(12개월) 전에는 소금·설탕·간장 같은 간과 꿀을 넣지 않으며, 생우유는 돌 이후에만 권합니다. \
+'먹어 보고 문제없던 재료'와 '3일 반응을 지켜보는 새 재료', '피할 재료' 구분은 제공된 기록 그대로 따르고, 피할 재료는 레시피에 넣지 않습니다.";
 
 async fn answer(cx: &Cx, bb: Option<&Value>, sid: &str, text: &str, intent: &str, image_obs: Option<&str>) -> R<(String, Vec<Value>)> {
     let ctx_text = match bb {
@@ -526,9 +529,9 @@ pub async fn post(cx: &Cx, u: &User, body: Value) -> R<Response> {
                         Ok(x) => x,
                         Err(e) if ai_down(&e) => (
                             if flag.is_some() {
-                                "도우미가 지금 잠시 쉬고 있어요. 위 안내에 따라 먼저 의료진에게 연락해 주세요.".to_string()
+                                "AI베베가 지금 잠시 쉬고 있어요. 위 안내에 따라 먼저 의료진에게 연락해 주세요.".to_string()
                             } else {
-                                "도우미가 지금 잠시 쉬고 있어요. 기록·일정 기능은 그대로 쓸 수 있고, 걱정되는 증상이 있으면 소아과에 문의해 주세요.".to_string()
+                                "AI베베가 지금 잠시 쉬고 있어요. 기록·일정 기능은 그대로 쓸 수 있고, 걱정되는 증상이 있으면 소아과에 문의해 주세요.".to_string()
                             },
                             vec![],
                         ),

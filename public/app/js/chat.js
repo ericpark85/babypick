@@ -1,45 +1,86 @@
-// "AI 대화" — chat-to-log, voice (record → STT → answer → optional TTS), photo modes, editable result cards.
-import { S, api, h, clear, toast, fail, busy, field, sheet, saveLog, icon, hm, md, kstDate, kstMs, pickFile, uploadImage, uploadAudio, confirmSheet } from './core.js';
-import { needBaby } from './main.js';
+// AI베베 — the chat helper, opened from the floating button on every screen (and from links to #chat).
+// Chat-to-log, voice (record → STT → answer → optional TTS), photo modes, editable result cards.
+import { S, api, h, clear, toast, fail, busy, field, sheet, saveLog, icon, hm, md, kstDate, kstMs, pickFile, uploadImage, uploadAudio, confirmSheet, bebeSvg, emit } from './core.js';
 
-const SUGGEST = ['방금 분유 140 먹었어', '20분 전에 쉬하고 응가했어', '지금 잠들었어', '열이 38도인데 어떻게 해?', '이번 주 기록 요약해줘', '근처 야간 소아과 알려줘', '다음 주 화요일 오후 3시 소아과 예약 등록해줘'];
+const SUGGEST = ['방금 분유 140 먹었어', '열이 38도인데 어떻게 해?', '이번 주 이유식 식단 짜줘', '다음 접종 언제야?', '근처 야간 소아과 알려줘', '이번 주 기록 요약해줘', '다음 주 화요일 오후 3시 소아과 예약 등록해줘'];
 
-export async function chat(el, route, mainEl) {
-  if (needBaby(el)) return;
-  mainEl.classList.add('chatmode');
-  el.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
+let current = null;
+/** Open the AI베베 panel over the current screen. opts: { text, image_id, image_url, mode } to send right away. */
+export function openBebe(opts = {}) {
+  if (current) { if (opts.text || opts.image_id) current.send(opts); return; }
+  if (!S.baby) { location.hash = '#more/babies/new'; toast('아기를 먼저 등록하면 AI베베가 기록을 보고 답해 드려요.'); return; }
+  const bg = h('div', { class: 'bebe-bg' });
+  const face = h('span', { class: 'bebe-face' }); face.innerHTML = bebeSvg();
+  const body = h('div', { class: 'bebe-body' });
+  const st = { closed: false };
+  const close = (fromPop) => {
+    if (st.closed) return;
+    st.closed = true; current = null;
+    chatApi.destroy();
+    bg.remove();
+    document.body.classList.remove('bebe-open');
+    document.removeEventListener('keydown', esc);
+    window.removeEventListener('popstate', onPop);
+    window.removeEventListener('hashchange', onHash);
+    if (!fromPop && history.state?.bebe) history.back();
+    emit('refresh'); // records saved in the chat show up on the screen underneath
+  };
+  const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.sheet-bg')) close(); };
+  const onPop = () => close(true);
+  const onHash = () => close(true);
+  const panel = h('section', { class: 'bebe', role: 'dialog', 'aria-label': 'AI베베' },
+    h('header', { class: 'bebe-h' }, face,
+      h('div', { class: 'grow' }, h('b', null, 'AI베베'), h('small', null, `${S.baby.name} 기록을 보고 답해요`)),
+      h('button', { class: 'btn small ghost', onclick: () => chatApi.sessions() }, '지난 대화'),
+      h('button', { class: 'btn small ghost', onclick: () => chatApi.reset() }, '새 대화'),
+      h('button', { class: 'icon-btn', 'aria-label': 'AI베베 닫기', onclick: () => close() }, '✕')),
+    body);
+  bg.append(panel);
+  bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+  document.body.append(bg);
+  document.body.classList.add('bebe-open');
+  history.pushState({ bebe: 1 }, '');
+  document.addEventListener('keydown', esc);
+  window.addEventListener('popstate', onPop);
+  window.addEventListener('hashchange', onHash);
+  const chatApi = mountChat(body);
+  current = { send: chatApi.send, close };
+  chatApi.ready.then(() => { if (opts.text || opts.image_id) chatApi.send(opts); });
+  return current;
+}
+export function closeBebe() { current?.close(); }
+
+function mountChat(el) {
   const st = { sid: localStorage.getItem('bp_chat_sid') || null, sending: false, rec: null };
   const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
-  const input = h('textarea', { rows: 1, placeholder: '말하듯 적어 보세요 (예: 방금 분유 140 먹었어)', 'aria-label': '메시지' });
+  const input = h('textarea', { rows: 1, placeholder: 'AI베베에게 물어보세요', 'aria-label': '메시지' });
   const sendBtn = h('button', { class: 'icon-btn send', 'aria-label': '보내기' }, icon('send'));
   const micBtn = h('button', { class: 'icon-btn', 'aria-label': '음성으로 말하기' }, icon('mic'));
   const camBtn = h('button', { class: 'icon-btn', 'aria-label': '사진 보내기' }, icon('cam'));
-  const sessBtn = h('button', { class: 'btn small' }, '대화 목록');
 
   input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(140, input.scrollHeight) + 'px'; });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send({ text: input.value }); } });
   sendBtn.onclick = () => send({ text: input.value });
   camBtn.onclick = photoMenu;
   micBtn.onclick = toggleRec;
-  sessBtn.onclick = sessions;
 
   el.append(
-    h('div', { class: 'chat-top' }, h('div', { class: 'disc grow' }, S.config?.disclaimer || '도우미 답변은 참고용이에요. 진단은 꼭 의사 선생님께 받아 주세요.'), sessBtn,
-      h('button', { class: 'btn small', onclick: () => { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); } }, '새 대화')),
+    h('div', { class: 'disc' }, S.config?.disclaimer || 'AI베베 답변은 참고용이에요. 진단은 꼭 의사 선생님께 받아 주세요.'),
     list,
     h('div', { class: 'composer' },
       h('div', { class: 'suggest' }, ...SUGGEST.map((t) => h('button', { onclick: () => send({ text: t }) }, t))),
       h('div', { class: 'row' }, camBtn, micBtn, h('div', { class: 'grow' }, input), sendBtn)));
 
-  // empty chat: a short hello and three ways to start, each one tap (no reading a manual first)
+  // empty chat: a short hello and four ways to start, each one tap
   function drawEmpty() {
     const start = (ic, t, ex, fn) => h('button', { class: 'starter', onclick: fn }, h('span', { class: 'si' }, icon(ic)), h('span', null, h('b', null, t), h('small', null, ex)));
     clear(list).append(
-      h('div', { class: 'msg assistant' }, h('div', { class: 'b' }, `안녕하세요! ${S.baby.name} 기록을 도와드릴게요.\n편하게 말하듯 적거나, 아래에서 골라 보세요.`)),
+      h('div', { class: 'msg assistant' }, h('div', { class: 'b' }, `안녕하세요, AI베베예요!\n${S.baby.name} 기록을 보고 같이 고민해 드릴게요. 편하게 말하듯 적거나 아래에서 골라 보세요.`)),
       h('div', { class: 'starters' },
-        start('note', '말로 기록하기', '“방금 분유 140 먹었어”', () => send({ text: '방금 분유 140 먹었어' })),
         start('ask', '궁금한 것 묻기', '“열이 38도인데 어떻게 해?”', () => send({ text: '열이 38도인데 어떻게 해?' })),
-        start('cam', '사진으로 보내기', '젖병 눈금·병원 안내문', photoMenu)));
+        start('note', '말로 기록하기', '“방금 분유 140 먹었어”', () => send({ text: '방금 분유 140 먹었어' })),
+        start('cam', '사진으로 입력하기', '젖병·이유식·체온계·기록지·안내문', photoMenu),
+        start('bowl', '이번 주 식단 추천', '월령과 먹어 본 재료에 맞춰서', () => { closeBebe(); location.hash = '#info/meals'; })));
   }
   async function loadSession() {
     if (!st.sid) return drawEmpty();
@@ -51,17 +92,17 @@ export async function chat(el, route, mainEl) {
       scroll();
     } catch (e) { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); }
   }
-  function scroll() { requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; window.scrollTo(0, document.body.scrollHeight); }); }
+  function scroll() { requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; }); }
 
   async function send({ text = '', image_id = null, image_url = null, audio_id = null, mode = '' }) {
     text = text.trim();
     if (st.sending || (!text && !image_id && !audio_id)) return;
     st.sending = true; sendBtn.disabled = true;
     input.value = ''; input.style.height = 'auto';
-    if (list.querySelector('.msg.assistant:only-child')) clear(list);
+    if (list.querySelector('.starters')) clear(list);
     const mine = h('div', { class: 'msg user' }, image_url ? h('img', { class: 'ph', src: image_url, alt: '보낸 사진' }) : null, text || audio_id ? h('div', { class: 'b' }, text || '🎙 음성 메시지') : null);
     list.append(mine);
-    const typing = h('div', { class: 'typing' }, audio_id ? '음성을 듣고 있어요…' : image_id ? '사진을 살펴보는 중…' : '생각하는 중…');
+    const typing = h('div', { class: 'typing' }, audio_id ? '음성을 듣고 있어요…' : image_id ? 'AI베베가 사진을 살펴보는 중…' : 'AI베베가 생각하는 중…');
     list.append(typing); scroll();
     try {
       const r = await api('/api/chat', { body: { text, image_id, audio_id, mode, session_id: st.sid, baby_id: S.baby.id } });
@@ -79,9 +120,13 @@ export async function chat(el, route, mainEl) {
 
   function photoMenu() {
     sheet('사진으로 할 일', (close) => h('div', { class: 'list' },
-      ...[['bottle', '젖병 사진으로 먹은 양 기록', '남은 양의 눈금을 읽어 기록 카드로 보여 드려요.'],
-        ['ocr', '안내문·예약표로 일정 등록', '조리원·병원 일정표를 찍으면 날짜를 찾아 드려요. 불확실한 날짜는 노랗게 표시해요.'],
-        ['symptom', '증상 사진 보여주기', '발진·대변 색 등. 진단이 아닌 관찰 정보로만 안내해요.']].map(([mode, t, d]) =>
+      h('button', { class: 'li', onclick: busy(async () => {
+        close();
+        const { photoRecord } = await import('./today.js');
+        await photoRecord();
+      }) }, h('span', { class: 'x' }, h('b', null, '찍어서 기록하기'), h('small', { class: 'muted' }, '젖병 눈금·이유식·체온계·체중계·수유 기록지를 읽어 기록 칸을 채워 드려요.')), h('span', { class: 'chev' }, '›')),
+      ...[['ocr', '안내문·예약표로 일정 등록', '조리원·병원 일정표를 찍으면 날짜를 찾아 드려요. 불확실한 날짜는 노랗게 표시해요.'],
+        ['symptom', '아기 상태 사진 보여주기', '발진·대변 색 등. 진단이 아닌 관찰 정보로만 안내해요.']].map(([mode, t, d]) =>
         h('button', { class: 'li', onclick: busy(async () => {
           close();
           const f = await pickFile('image/*', mode === 'ocr' ? null : 'environment'); if (!f) return;
@@ -104,6 +149,7 @@ export async function chat(el, route, mainEl) {
       stream.getTracks().forEach((t) => t.stop());
       st.rec = null; micBtn.classList.remove('rec'); clear(micBtn).append(icon('mic'));
       clearTimeout(st.recTimer);
+      if (st.dead) return;
       if (Date.now() - startedAt < 700) return toast('조금 더 길게 말해 주세요.');
       const blob = new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] });
       try { const up = await uploadAudio(blob); await send({ audio_id: up.id }); } catch (e) { fail(e); }
@@ -122,9 +168,13 @@ export async function chat(el, route, mainEl) {
       h('button', { class: 'btn small ghost', onclick: busy(async () => { if (!(await confirmSheet('대화 삭제', '이 대화를 삭제할까요? 저장된 기록은 지워지지 않아요.', '삭제', true))) return; await api('/api/chat/sessions/' + s.id, { method: 'DELETE' }); if (st.sid === s.id) { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); } close(); toast('삭제했어요.'); }) }, '삭제')))) : h('p', { class: 'muted' }, '지난 대화가 없어요.')));
   }
 
-  await loadSession();
-  setTimeout(() => input.focus(), 50);
-  return () => { st.rec?.stop(); mainEl.classList.remove('chatmode'); };
+  const ready = loadSession();
+  setTimeout(() => { if (matchMedia('(pointer:fine)').matches) input.focus(); }, 80);
+  return {
+    send, sessions, ready,
+    reset: () => { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); },
+    destroy: () => { st.dead = true; st.rec?.stop(); },
+  };
 }
 
 // ---- rendering ----------------------------------------------------------------------------------

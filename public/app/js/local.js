@@ -63,7 +63,7 @@ export async function local(el, route) {
   await load();
 }
 
-function placeRow(p) {
+export function placeRow(p) {
   const badges = [];
   if (p.open_now === true) badges.push(h('span', { class: 'chip sage' }, '진료 중'));
   if (p.open_now === false) badges.push(h('span', { class: 'chip' }, '진료 종료'));

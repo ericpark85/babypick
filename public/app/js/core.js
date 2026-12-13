@@ -290,6 +290,8 @@ const I = {
   bath: '<path d="M3 12h18v1.5a5.5 5.5 0 0 1-5.5 5.5h-7A5.5 5.5 0 0 1 3 13.5z"/><path d="M6 12V6.5a2.5 2.5 0 0 1 4.6-1.4"/><path d="M7 19l-1 2M17 19l1 2"/>',
   note: '<path d="M6 3.5h8.5L18.5 7.5v13H6z"/><path d="M9 11.5h6.5M9 15.5h4"/>',
   heart: '<path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/>',
+  book: '<path d="M12 6.5C10.3 5 7.8 4.5 4.5 4.8v13.4c3.3-.3 5.8.2 7.5 1.8 1.7-1.6 4.2-2.1 7.5-1.8V4.8c-3.3-.3-5.8.2-7.5 1.7z"/><path d="M12 6.5V20"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
   ask: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>',
   doctor: '<path d="M6 3.5v5a4 4 0 0 0 8 0v-5"/><path d="M10 12.5v2.5a4.5 4.5 0 0 0 9 0v-2"/><circle cx="19" cy="11" r="2"/>',
   today: '<path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
@@ -352,6 +354,10 @@ export function avatarSvg(key) {
     + `<circle cx="41" cy="56" r="2.6" fill="#3a2f2a"/><circle cx="59" cy="56" r="2.6" fill="#3a2f2a"/>`
     + `<ellipse cx="35" cy="64" rx="4.5" ry="2.8" fill="#ffb3a7" opacity=".7"/><ellipse cx="65" cy="64" rx="4.5" ry="2.8" fill="#ffb3a7" opacity=".7"/>`
     + `<path d="M45 65q5 4.5 10 0" stroke="#3a2f2a" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+}
+/** AI베베's face (same drawing as /app/bebe.svg), inline so the floating button needs no download. */
+export function bebeSvg() {
+  return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#7ddcbc"/><circle cx="46" cy="58" r="26" fill="#ffe3cf"/><circle cx="20.5" cy="60" r="5" fill="#ffd6bd"/><circle cx="71.5" cy="60" r="5" fill="#ffd6bd"/><path d="M46 32V21" stroke="#0d7556" stroke-width="3.2" stroke-linecap="round"/><path d="M46 23c-7-1-11-6-11-11 7 0 11 4 11 11zM46 23c7-1 11-6 11-11-7 0-11 4-11 11z" fill="#0d7556"/><circle cx="37" cy="57" r="2.8" fill="#3a2f2a"/><circle cx="55" cy="57" r="2.8" fill="#3a2f2a"/><ellipse cx="31" cy="66" rx="4.5" ry="2.8" fill="#ffb3a7" opacity=".75"/><ellipse cx="61" cy="66" rx="4.5" ry="2.8" fill="#ffb3a7" opacity=".75"/><path d="M41 67q5 4.5 10 0" stroke="#3a2f2a" stroke-width="2.3" fill="none" stroke-linecap="round"/><path d="M70 22h18a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-9l-6 5v-5h-3a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6z" fill="#fff"/><circle cx="73" cy="32" r="2" fill="#0d7556"/><circle cx="79" cy="32" r="2" fill="#0d7556"/><circle cx="85" cy="32" r="2" fill="#0d7556"/></svg>';
 }
 /** Default picture for a baby who has none yet: spread siblings over different drawings. */
 export function defaultAvatar(b) {

@@ -354,3 +354,167 @@ mod tests {
         assert_eq!(next_dose("DTaP-3").unwrap(), ("DTaP-4".to_string(), 182));
     }
 }
+
+// ---- weekly weaning plan (INFO-01) -----------------------------------------------------------
+// General stage guidance only (texture, meals per day, one new ingredient every 3 days). The menus are plain
+// home recipes; the plan never adds an ingredient the family marked as an allergy or a suspected reaction.
+pub struct Meal {
+    pub name: &'static str,
+    pub ings: &'static [&'static str],
+    pub snack: bool,
+}
+const fn ml(name: &'static str, ings: &'static [&'static str]) -> Meal {
+    Meal { name, ings, snack: false }
+}
+const fn sn(name: &'static str, ings: &'static [&'static str]) -> Meal {
+    Meal { name, ings, snack: true }
+}
+static EARLY: &[Meal] = &[
+    ml("쌀미음", &["쌀"]), ml("소고기 미음", &["쌀", "소고기"]), ml("애호박 미음", &["쌀", "애호박"]), ml("브로콜리 미음", &["쌀", "브로콜리"]),
+    ml("단호박 미음", &["쌀", "단호박"]), ml("감자 미음", &["쌀", "감자"]), ml("고구마 미음", &["쌀", "고구마"]), ml("양배추 미음", &["쌀", "양배추"]),
+    ml("청경채 소고기 미음", &["쌀", "소고기", "청경채"]), ml("소고기 애호박 미음", &["쌀", "소고기", "애호박"]), ml("소고기 브로콜리 미음", &["쌀", "소고기", "브로콜리"]),
+    ml("오트밀 미음", &["오트밀"]),
+];
+static MIDDLE: &[Meal] = &[
+    ml("소고기 무 죽", &["쌀", "소고기", "무"]), ml("닭고기 양배추 죽", &["쌀", "닭고기", "양배추"]), ml("두부 애호박 죽", &["쌀", "두부", "애호박"]),
+    ml("흰살생선 시금치 죽", &["쌀", "흰살생선", "시금치"]), ml("달걀노른자 당근 죽", &["쌀", "달걀노른자", "당근"]), ml("소고기 청경채 죽", &["쌀", "소고기", "청경채"]),
+    ml("단호박 닭고기 죽", &["쌀", "닭고기", "단호박"]), ml("소고기 감자 브로콜리 죽", &["쌀", "소고기", "감자", "브로콜리"]), ml("닭고기 고구마 죽", &["쌀", "닭고기", "고구마"]),
+    ml("흰살생선 애호박 죽", &["쌀", "흰살생선", "애호박"]), ml("소고기 미음", &["쌀", "소고기"]),
+];
+static LATE: &[Meal] = &[
+    ml("소고기 표고 진밥", &["쌀", "소고기", "표고버섯"]), ml("닭고기 채소 무른밥", &["쌀", "닭고기", "당근", "애호박"]), ml("흰살생선 브로콜리 무른밥", &["쌀", "흰살생선", "브로콜리"]),
+    ml("두부 달걀노른자 무른밥", &["쌀", "두부", "달걀노른자"]), ml("소고기 미역 무른밥", &["쌀", "소고기", "미역"]), ml("닭고기 단호박 무른밥", &["쌀", "닭고기", "단호박"]),
+    ml("소고기 시금치 무른밥", &["쌀", "소고기", "시금치"]), ml("소고기 무 무른밥", &["쌀", "소고기", "무"]),
+    sn("바나나 조각", &["바나나"]), sn("찐 고구마 스틱", &["고구마"]), sn("사과 퓌레", &["사과"]), sn("배 퓌레", &["배"]), sn("바나나 오트밀 핑거바", &["오트밀", "바나나"]),
+];
+static DONE: &[Meal] = &[
+    ml("소고기 미역국과 진밥", &["쌀", "소고기", "미역"]), ml("닭고기 채소 볶음밥", &["쌀", "닭고기", "당근", "애호박"]), ml("생선살 감자조림과 진밥", &["쌀", "흰살생선", "감자"]),
+    ml("달걀찜과 진밥", &["쌀", "달걀"]), ml("채소 주먹밥", &["쌀", "당근", "시금치"]), ml("소고기 무국과 진밥", &["쌀", "소고기", "무"]), ml("두부 조림과 진밥", &["쌀", "두부"]),
+    ml("닭고기 단호박 영양밥", &["쌀", "닭고기", "단호박"]),
+    sn("무가당 요거트와 바나나", &["요거트", "바나나"]), sn("찐 감자", &["감자"]), sn("사과 조각", &["사과"]), sn("아기 치즈", &["치즈"]), sn("찐 고구마", &["고구마"]), sn("배 조각", &["배"]),
+];
+
+pub struct StageInfo {
+    pub stage: &'static str,
+    pub meals: usize,
+    pub snacks: usize,
+    pub amount: &'static str,
+    pub texture: &'static str,
+}
+pub fn stage_info(months: i64) -> StageInfo {
+    match months {
+        i64::MIN..=3 => StageInfo { stage: "준비 전", meals: 0, snacks: 0, amount: "모유·분유만 먹어요", texture: "아직 이유식 전이에요" },
+        4..=6 => StageInfo { stage: "초기", meals: 1, snacks: 0, amount: "한 번에 30~80g", texture: "곱게 간 미음 (쌀:물 = 1:10 정도)" },
+        7..=8 => StageInfo { stage: "중기", meals: 2, snacks: 0, amount: "한 번에 70~120g", texture: "입자가 보이는 죽 (쌀:물 = 1:7 정도)" },
+        9..=11 => StageInfo { stage: "후기", meals: 3, snacks: 1, amount: "한 번에 120~150g", texture: "잇몸으로 으깰 수 있는 무른밥" },
+        _ => StageInfo { stage: "완료기", meals: 3, snacks: 2, amount: "어른 밥 반~2/3공기", texture: "진밥과 부드러운 반찬, 간은 싱겁게" },
+    }
+}
+fn pool(months: i64) -> &'static [Meal] {
+    match months {
+        i64::MIN..=3 => &[],
+        4..=6 => EARLY,
+        7..=8 => MIDDLE,
+        9..=11 => LATE,
+        _ => DONE,
+    }
+}
+
+/// A 7-day plan from `start_day`. `known` = ingredients already eaten (passed or under test), `avoid` = allergy or
+/// suspected reaction, `testing` = an ingredient is still inside its 3-day watch (so no new one in the first block).
+pub fn week_plan(months: i64, start_day: i64, known: &[String], avoid: &[String], testing: bool) -> Value {
+    let info = stage_info(months);
+    let bad = |m: &Meal| m.ings.iter().any(|g| avoid.iter().any(|a| !a.is_empty() && (g.contains(a.as_str()) || a.contains(g))));
+    let all: Vec<&Meal> = pool(months).iter().filter(|m| !bad(m)).collect();
+    let mut known: Vec<String> = known.to_vec();
+    let is_known = |k: &Vec<String>, g: &str| k.iter().any(|x| x == g || (g == "달걀노른자" && x == "달걀"));
+    let slots: &[&str] = match info.meals {
+        0 => &[],
+        1 => &["이유식"],
+        2 => &["아침", "저녁"],
+        _ => &["아침", "점심", "저녁"],
+    };
+    let mut days = vec![];
+    let mut new_meal: Option<(&Meal, String)> = None;
+    let mut introduced: Vec<String> = vec![];
+    for d in 0..7i64 {
+        // every 3 days, one new ingredient (skip the first block while a 3-day watch is still running)
+        if d % 3 == 0 {
+            new_meal = None;
+            if !(d == 0 && testing) {
+                let cand = all.iter().filter(|m| !m.snack).find(|m| {
+                    let unk: Vec<&&str> = m.ings.iter().filter(|g| !is_known(&known, g)).collect();
+                    unk.len() == 1 && !introduced.iter().any(|x| x == *unk[0])
+                });
+                if let Some(m) = cand {
+                    let g = m.ings.iter().find(|g| !is_known(&known, g)).unwrap().to_string();
+                    introduced.push(g.clone());
+                    new_meal = Some((*m, g));
+                }
+            }
+        }
+        let ready: Vec<&&Meal> = all.iter().filter(|m| m.ings.iter().all(|g| is_known(&known, g))).collect();
+        let mains: Vec<&&Meal> = ready.iter().copied().filter(|m| !m.snack).collect();
+        let snacks: Vec<&&Meal> = ready.iter().copied().filter(|m| m.snack).collect();
+        let rot = (start_day + d) as usize;
+        let mut meals = vec![];
+        for (k, slot) in slots.iter().enumerate() {
+            let pick = if k == 0 { new_meal.as_ref().map(|(m, g)| (*m, Some(g.clone()))) } else { None };
+            let pick = pick.or_else(|| if mains.is_empty() { None } else { Some((*mains[(rot + k) % mains.len()], None)) });
+            match pick {
+                Some((m, g)) => meals.push(json!({ "slot": slot, "name": m.name, "ingredients": m.ings, "new": g })),
+                None => meals.push(json!({ "slot": slot, "name": "수유", "ingredients": [], "new": null })),
+            }
+        }
+        let snack_list: Vec<Value> = (0..info.snacks)
+            .filter_map(|k| if snacks.is_empty() { None } else { Some(snacks[(rot + k) % snacks.len()]) })
+            .map(|m| json!({ "slot": "간식", "name": m.name, "ingredients": m.ings, "new": null }))
+            .collect();
+        days.push(json!({ "date": crate::util::fmt_date(start_day + d), "meals": meals, "snacks": snack_list }));
+        // after its 3 days the new ingredient counts as known for the next block
+        if d % 3 == 2 {
+            if let Some((_, g)) = &new_meal {
+                known.push(g.clone());
+            }
+        }
+    }
+    json!({
+        "stage": info.stage, "meals_per_day": info.meals, "snacks_per_day": info.snacks, "amount": info.amount, "texture": info.texture,
+        "days": days, "avoid": avoid,
+    })
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use super::*;
+    fn v(x: &[&str]) -> Vec<String> {
+        x.iter().map(|s| s.to_string()).collect()
+    }
+    #[test]
+    fn first_week_starts_with_rice_then_one_new_every_three_days() {
+        let p = week_plan(5, 20000, &[], &[], false);
+        let d = p["days"].as_array().unwrap();
+        assert_eq!(d.len(), 7);
+        assert_eq!(d[0]["meals"][0]["name"], "쌀미음");
+        assert_eq!(d[0]["meals"][0]["new"], "쌀");
+        assert_eq!(d[2]["meals"][0]["name"], "쌀미음");
+        assert_eq!(d[3]["meals"][0]["new"], "소고기");
+        assert_eq!(d[6]["meals"][0]["new"].as_str().unwrap().is_empty(), false);
+    }
+    #[test]
+    fn avoids_allergy_and_waits_while_testing() {
+        let p = week_plan(8, 20000, &v(&["쌀", "소고기", "닭고기", "양배추", "무"]), &v(&["달걀"]), true);
+        let txt = p["days"].to_string();
+        assert!(!txt.contains("달걀"), "allergy must never appear: {txt}");
+        let d = p["days"].as_array().unwrap();
+        assert!(d[0]["meals"][0]["new"].is_null(), "no new ingredient during a running 3-day watch");
+        assert_eq!(d[0]["meals"].as_array().unwrap().len(), 2);
+        assert!(d[3]["meals"][0]["new"].is_string());
+    }
+    #[test]
+    fn before_four_months_no_food() {
+        let p = week_plan(2, 20000, &[], &[], false);
+        assert_eq!(p["meals_per_day"], 0);
+        assert_eq!(p["days"][0]["meals"].as_array().unwrap().len(), 0);
+    }
+}
