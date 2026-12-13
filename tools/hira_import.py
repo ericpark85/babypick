@@ -10,6 +10,8 @@ src, out, ver = sys.argv[1], sys.argv[2], sys.argv[3]
 fs = {f.split('.')[0]: os.path.join(src, f) for f in os.listdir(src) if f.endswith('.xlsx')}
 rows = lambda k: openpyxl.load_workbook(fs[k], read_only=True).worksheets[0].iter_rows(min_row=2, values_only=True)
 TYPES = {'01', '11', '21', '31', '71', '72', '75'}
+# clinics that list 소아청소년과 on paper but whose name says another specialty: not where a parent takes a sick baby
+OTHER = re.compile(r'성형|피부|안과|비뇨|정형|신경외과|신경과|정신|마취|통증|영상의학|재활|탈모|비만|미용|항문|척추|관절|흉부|산부인과|여성의원|치과|한의')
 DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 ped = {}
@@ -57,6 +59,8 @@ for r in rows('1'):
     d = det.get(i)
     park = 1 if d and str(d[5] or '0').strip() not in ('0', '', 'None') else 0
     pedi = 1 if ped[i] > 0 or '소아' in (name or '') or 'S8' in c else 0
+    if not pedi and typ == '31' and OTHER.search(name or ''):
+        continue
     moon = 1 if 'S8' in c else 0
     night = 1 if moon or '03' in c or late else 0
     vals.append(f"({q(i)},'hospital',{q(name)},{q(r[10])},{q(r[11])},{float(r[29])},{float(r[28])},{pedi},{moon},{night},0,{q(json.dumps(hrs, ensure_ascii=False) if hrs else None)},{park},'hira',{now})")
@@ -73,6 +77,7 @@ tail = ("\nON CONFLICT(id) DO UPDATE SET kind=excluded.kind, name=excluded.name,
         " is_pediatric=excluded.is_pediatric, is_moonlight=excluded.is_moonlight, is_night=excluded.is_night, hours=excluded.hours, parking=excluded.parking,"
         " source=excluded.source, updated_at=excluded.updated_at;\n")
 with open(out, 'w', encoding='utf-8') as f:
+    f.write("DELETE FROM places WHERE source = 'hira';\n")  # a full refresh: places that closed or were filtered out go away
     for k in range(0, len(vals), 150):
         f.write(head + ',\n'.join(vals[k:k + 150]) + tail)
     f.write(f"INSERT INTO kv (key, value, updated_at) VALUES ('places:hira_file', {q(ver)}, {now}) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;\n")

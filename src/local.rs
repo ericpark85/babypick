@@ -141,7 +141,9 @@ pub async fn places(cx: &Cx, u: &User, q: Value) -> R<Response> {
     }
     // 지금 진료 중: places we know are open come first, then those without hours data (call ahead), each by distance
     let known_open = |p: &Value| if filter == "open" && p["open_now"] != json!(true) { 1 } else { 0 };
-    out.sort_by(|x, y| known_open(x).cmp(&known_open(y)).then(f(x, "distance_km").partial_cmp(&f(y, "distance_km")).unwrap()));
+    // 소아과 전문의 clinics rank as if they were a third of the distance away: a pediatrician 1.5 km off beats a general clinic 600 m off
+    let rank = |p: &Value| if kind == "hospital" && i(p, "is_pediatric") == 0 { f(p, "distance_km") * 3.0 } else { f(p, "distance_km") };
+    out.sort_by(|x, y| known_open(x).cmp(&known_open(y)).then(rank(x).partial_cmp(&rank(y)).unwrap()));
     out.truncate(60);
     // Attach the freshest wait report (2h TTL) for the list badges.
     if !ids.is_empty() {
