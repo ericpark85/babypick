@@ -254,8 +254,8 @@ export function closeSheets() { for (const s of openSheets.slice().reverse()) s.
 export function confirmSheet(title, msg, okLabel = '확인', danger = false) {
   return new Promise((res) => {
     sheet(title, (close) => h('div', null, h('p', { class: 'ink2' }, msg), h('div', { class: 'actions' },
-      h('button', { class: 'btn', onclick: () => { close(); res(false); } }, '취소'),
-      h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => { close(); res(true); } }, okLabel))), { onClose: () => res(false) });
+      h('button', { class: 'btn', onclick: () => { res(false); close(); } }, '취소'),
+      h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => { res(true); close(); } }, okLabel))), { onClose: () => res(false) });
   });
 }
 export function field(label, input, hint) {

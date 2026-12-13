@@ -85,7 +85,7 @@ export async function feedlog(el, route) {
   el.append(
     h('a', { class: 'btn small', href: '#today' }, '← 홈'),
     h('h2', { class: 'page-h', style: { marginTop: '12px' } }, '수유일지'),
-    h('p', { class: 'muted', style: { margin: '-6px 0 12px' } }, `${b.name}가 먹은 것을 하루·한 주·한 달씩 모아 봐요. 분유·모유·유축·이유식이 함께 보여요.`),
+    h('p', { class: 'muted', style: { margin: '-6px 0 12px' } }, `${b.name}${((c) => c >= 0 && c < 11172 && c % 28)(b.name.charCodeAt(b.name.length - 1) - 0xac00) ? '이가' : '가'} 먹은 것을 하루·한 주·한 달씩 모아 봐요. 분유·모유·유축·이유식이 함께 보여요.`),
     head, sumBox,
     h('div', { class: 'row', style: { gap: '8px', margin: '12px 0' } },
       h('button', { class: 'btn soft grow', onclick: () => feedSheet(null, reload, reload) }, icon('plus'), '수유 기록'),
