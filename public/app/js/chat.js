@@ -26,7 +26,7 @@ export function openBebe(opts = {}) {
     emit('refresh'); // records saved in the chat show up on the screen underneath
   };
   const esc = (e) => { if (e.key === 'Escape' && !document.querySelector('.sheet-bg')) close(); };
-  const onPop = () => close(true);
+  const onPop = () => { if (!history.state?.bebe) close(true); };
   const onHash = () => close(true);
   const panel = h('section', { class: 'bebe', role: 'dialog', 'aria-label': 'AI베베' },
     h('header', { class: 'bebe-h' }, face,
@@ -50,7 +50,8 @@ export function openBebe(opts = {}) {
 }
 export function closeBebe() { current?.close(); }
 
-function mountChat(el) {
+/** The chat itself. Used by the AI베베 panel and by the home screen's AI 베이비시터 mode (opts.hello, opts.suggest). */
+export function mountChat(el, opts = {}) {
   const st = { sid: localStorage.getItem('bp_chat_sid') || null, sending: false, rec: null };
   const list = h('div', { class: 'msgs', 'aria-live': 'polite' });
   const input = h('textarea', { rows: 1, placeholder: 'AI베베에게 물어보세요', 'aria-label': '메시지' });
@@ -68,14 +69,14 @@ function mountChat(el) {
     h('div', { class: 'disc' }, S.config?.disclaimer || 'AI베베 답변은 참고용이에요. 진단은 꼭 의사 선생님께 받아 주세요.'),
     list,
     h('div', { class: 'composer' },
-      h('div', { class: 'suggest' }, ...SUGGEST.map((t) => h('button', { onclick: () => send({ text: t }) }, t))),
+      h('div', { class: 'suggest' }, ...(opts.suggest || SUGGEST).map((t) => h('button', { onclick: () => send({ text: t }) }, t))),
       h('div', { class: 'row' }, camBtn, micBtn, h('div', { class: 'grow' }, input), sendBtn)));
 
   // empty chat: a short hello and four ways to start, each one tap
   function drawEmpty() {
     const start = (ic, t, ex, fn) => h('button', { class: 'starter', onclick: fn }, h('span', { class: 'si' }, icon(ic)), h('span', null, h('b', null, t), h('small', null, ex)));
     clear(list).append(
-      h('div', { class: 'msg assistant' }, h('div', { class: 'b' }, `안녕하세요, AI베베예요!\n${S.baby.name} 기록을 보고 같이 고민해 드릴게요. 편하게 말하듯 적거나 아래에서 골라 보세요.`)),
+      h('div', { class: 'msg assistant' }, h('div', { class: 'b' }, opts.hello || `안녕하세요, AI베베예요!\n${S.baby.name} 기록을 보고 같이 고민해 드릴게요. 편하게 말하듯 적거나 아래에서 골라 보세요.`)),
       h('div', { class: 'starters' },
         start('ask', '궁금한 것 묻기', '“열이 38도인데 어떻게 해?”', () => send({ text: '열이 38도인데 어떻게 해?' })),
         start('note', '말로 기록하기', '“방금 분유 140 먹었어”', () => send({ text: '방금 분유 140 먹었어' })),
@@ -111,6 +112,7 @@ function mountChat(el) {
       typing.remove();
       list.append(renderMsg({ role: 'assistant', content: r.reply, cards: r.cards, refs: r.refs, is_red_flag: r.red_flag, created_at: Date.now() }));
       scroll();
+      opts.onReply?.(r);
     } catch (e) {
       typing.remove();
       list.append(h('div', { class: 'msg assistant' }, h('div', { class: 'b', style: { color: 'var(--red)' } }, e.message)));
@@ -124,9 +126,9 @@ function mountChat(el) {
         close();
         const { photoRecord } = await import('./today.js');
         await photoRecord();
-      }) }, h('span', { class: 'x' }, h('b', null, '찍어서 기록하기'), h('small', { class: 'muted' }, '젖병 눈금·이유식·체온계·체중계·수유 기록지를 읽어 기록 칸을 채워 드려요.')), h('span', { class: 'chev' }, '›')),
+      }) }, h('span', { class: 'x' }, h('b', null, '찍어서 기록하기'), h('small', { class: 'muted' }, '젖병 눈금·이유식·기저귀·체온계·체중계·수유 기록지를 읽어 기록 칸을 채워 드려요.')), h('span', { class: 'chev' }, '›')),
       ...[['ocr', '안내문·예약표로 일정 등록', '조리원·병원 일정표를 찍으면 날짜를 찾아 드려요. 불확실한 날짜는 노랗게 표시해요.'],
-        ['symptom', '아기 상태 사진 보여주기', '발진·대변 색 등. 진단이 아닌 관찰 정보로만 안내해요.']].map(([mode, t, d]) =>
+        ['symptom', '아기 상태 사진 보여주기', '발진·피부 등. 진단이 아닌 관찰 정보로만 안내해요.']].map(([mode, t, d]) =>
         h('button', { class: 'li', onclick: busy(async () => {
           close();
           const f = await pickFile('image/*', mode === 'ocr' ? null : 'environment'); if (!f) return;
@@ -169,7 +171,7 @@ function mountChat(el) {
   }
 
   const ready = loadSession();
-  setTimeout(() => { if (matchMedia('(pointer:fine)').matches) input.focus(); }, 80);
+  if (!opts.noFocus) setTimeout(() => { if (matchMedia('(pointer:fine)').matches) input.focus(); }, 80);
   return {
     send, sessions, ready,
     reset: () => { st.sid = null; localStorage.removeItem('bp_chat_sid'); drawEmpty(); },

@@ -38,7 +38,10 @@ pub fn clean_value(cat: &str, v: &Value) -> R<Value> {
             if !pee && !poo {
                 return Err(bad("쉬 또는 응가 중 하나를 골라 주세요."));
             }
-            json!({ "pee": pee, "poo": poo, "color": os(v, "color").map(|c| clip(&c, 12)), "texture": os(v, "texture").map(|c| clip(&c, 12)) })
+            {
+                let three = |k: &str| os(v, k).filter(|x| ["적음", "보통", "많음"].contains(&x.as_str()));
+                json!({ "pee": pee, "poo": poo, "color": os(v, "color").map(|c| clip(&c, 12)), "texture": os(v, "texture").map(|c| clip(&c, 12)), "amount": three("amount"), "pee_amount": three("pee_amount") })
+            }
         }
         "TEMP" => json!({ "c": num("c", 34.0, 43.0, "체온")?.ok_or_else(|| bad("체온을 입력해 주세요."))?, "site": os(v, "site").map(|c| clip(&c, 10)) }),
         "MED" => json!({ "name": clip(&need(v, "name", "약 이름")?, 30), "dose": num("dose", 0.0, 1000.0, "용량")?, "unit": os(v, "unit").map(|c| clip(&c, 6)).unwrap_or_else(|| "ml".into()) }),
@@ -73,7 +76,11 @@ pub fn describe(cat: &str, v: &Value, at: i64, end: Option<i64>) -> String {
             "breast_bottle" => format!("유축 모유 {}ml ({t})", i(v, "ml")),
             _ => format!("분유 {}ml ({t})", i(v, "ml")),
         },
-        "DIAPER" => format!("기저귀 {} ({t})", match (b(v, "pee"), b(v, "poo")) { (true, true) => "쉬+응가", (false, true) => "응가", _ => "쉬" }),
+        "DIAPER" => {
+            let what = match (b(v, "pee"), b(v, "poo")) { (true, true) => "쉬+응가", (false, true) => "응가", _ => "쉬" };
+            let extra: Vec<String> = if b(v, "poo") { ["color", "texture", "amount"].iter().filter_map(|k| os(v, k)).filter(|x| !x.is_empty() && x != "보통").collect() } else { vec![] };
+            if extra.is_empty() { format!("기저귀 {what} ({t})") } else { format!("기저귀 {what} · {} ({t})", extra.join("·")) }
+        }
         "TEMP" => format!("체온 {:.1}℃ ({t})", f(v, "c")),
         "MED" => format!("약 {} {}{} ({t})", s(v, "name"), of(v, "dose").map(|d| d.to_string()).unwrap_or_default(), s(v, "unit")),
         "SLEEP" => match end {

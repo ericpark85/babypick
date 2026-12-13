@@ -1,12 +1,14 @@
 //! INPUT-01: 사진으로 기록 입력. 젖병 눈금·이유식 그릇·체온계·체중계·조리원 수유 기록지를 찍으면
-//! 값을 읽어 기록 시트에 미리 채워 준다. 저장은 항상 사용자가 확인한 뒤에만 한다.
+//! 값을 읽어 기록 시트에 미리 채워 준다. 기저귀 사진은 쉬·응가, 응가 색·묽기·양을 읽는다(진단은 하지 않는다).
+//! 저장은 항상 사용자가 확인한 뒤에만 한다.
 use crate::ctx::{Cx, User};
 use crate::util::*;
 use crate::{ai, media};
 use serde_json::{json, Value};
 use worker::Response;
 
-const KINDS: [&str; 6] = ["auto", "bottle", "food", "thermo", "scale", "sheet"];
+const KINDS: [&str; 7] = ["auto", "bottle", "food", "thermo", "scale", "sheet", "diaper"];
+const POO_COLORS: [&str; 7] = ["노란색", "황록색", "초록색", "갈색", "검은색", "흰색·회색", "빨간색"];
 
 fn prompt(hint: &str) -> String {
     let h = match hint {
@@ -15,21 +17,25 @@ fn prompt(hint: &str) -> String {
         "thermo" => "사용자가 '체온계 화면' 사진이라고 골랐어요.",
         "scale" => "사용자가 '체중계 화면' 사진이라고 골랐어요.",
         "sheet" => "사용자가 '수유·기저귀 기록지(손글씨나 인쇄물)' 사진이라고 골랐어요.",
+        "diaper" => "사용자가 '기저귀(쉬·응가)' 사진이라고 골랐어요.",
         _ => "어떤 사진인지 먼저 고르세요.",
     };
     format!(
         "{h}\n사진 종류를 고르고 보이는 값을 읽어 JSON으로만 답하세요.\n\
-{{\"kind\":\"bottle|food|thermo|scale|sheet|baby|other\",\"confidence\":0~1,\
+{{\"kind\":\"bottle|food|thermo|scale|sheet|diaper|baby|other\",\"confidence\":0~1,\
 \"bottle\":{{\"level_ml\":number|null,\"capacity_ml\":number|null,\"liquid\":\"formula|breastmilk|unknown\"}},\
 \"food\":{{\"menu\":string|null,\"ingredients\":[string],\"amount_g\":number|null}},\
 \"thermo\":{{\"c\":number|null}},\
 \"scale\":{{\"kg\":number|null}},\
 \"sheet\":{{\"items\":[{{\"time\":\"HH:MM\"|null,\"word\":\"표에 적힌 종류 글자 그대로\",\"type\":\"formula|breast|pump|pee|poo|temp\",\"ml\":number|null,\"minutes\":number|null,\"c\":number|null}}]}},\
+\"diaper\":{{\"pee\":bool,\"poo\":bool,\"color\":\"노란색|황록색|초록색|갈색|검은색|흰색·회색|빨간색\"|null,\"texture\":\"묽음|보통|단단함\"|null,\"amount\":\"적음|보통|많음\"|null,\"pee_amount\":\"적음|보통|많음\"|null}},\
 \"too_dark\":bool,\"note\":\"한국어 한 줄\"}}\n\
 해당하지 않는 칸은 null로 두세요. 숫자는 사진에 보이는 그대로 읽고, 보이지 않으면 추측하지 말고 null. \
 기록지의 type: formula=분유, breast=모유 직접 수유(분), pump=유축, pee=소변·쉬, poo=대변·응가, temp=체온. \
 이유식은 메뉴 이름과 보이는 재료(한국어 단어, 예: 소고기, 애호박)를 적고 양은 그릇 눈금이 보일 때만. \
-아기 얼굴·피부·대변 사진이면 kind는 baby."
+펼친 기저귀 속 소변·대변 사진이면 kind는 diaper: 젖은 자국이 있으면 pee, 변이 있으면 poo, 변 색은 보기 중 가장 가까운 것, \
+묽기(묽음=물처럼 퍼짐·보통=으깬 바나나·단단함=덩어리), 양은 기저귀 면적 대비(적음=동전 크기·보통=손바닥 반·많음=그보다 많이). \
+아기 얼굴·피부 사진이면 kind는 baby."
     )
 }
 
@@ -129,6 +135,24 @@ pub fn normalize(v: &Value, hint: &str, now_ms: i64) -> Value {
                 .collect();
             (None, Value::Null, items)
         }
+        "diaper" => {
+            let flag = |p: &str| v.pointer(p).and_then(|x| x.as_bool()).unwrap_or(false);
+            let pick = |p: &str, opts: &[&str]| v.pointer(p).and_then(|x| x.as_str()).map(|x| x.trim()).and_then(|x| opts.iter().find(|o| x.contains(*o) || o.contains(x) && !x.is_empty()).map(|o| o.to_string()));
+            let poo = flag("/diaper/poo");
+            let pee = flag("/diaper/pee") || (!poo && v.pointer("/diaper/pee_amount").and_then(|x| x.as_str()).is_some());
+            let three = ["적음", "보통", "많음"];
+            (
+                Some("DIAPER"),
+                json!({
+                    "pee": pee, "poo": poo,
+                    "color": if poo { pick("/diaper/color", &POO_COLORS) } else { None },
+                    "texture": if poo { pick("/diaper/texture", &["묽음", "보통", "단단함"]) } else { None },
+                    "amount": if poo { pick("/diaper/amount", &three) } else { None },
+                    "pee_amount": if pee { pick("/diaper/pee_amount", &three) } else { None },
+                }),
+                vec![],
+            )
+        }
         _ => {
             kind = "baby".into();
             (None, Value::Null, vec![])
@@ -139,12 +163,15 @@ pub fn normalize(v: &Value, hint: &str, now_ms: i64) -> Value {
         Some("BABY_FOOD") => value["menu"].is_null() && value["ingredients"].as_array().map(|a| a.is_empty()).unwrap_or(true),
         Some("TEMP") => value["c"].is_null(),
         Some("GROWTH") => value["weight_kg"].is_null(),
+        Some("DIAPER") => !value["pee"].as_bool().unwrap_or(false) && !value["poo"].as_bool().unwrap_or(false),
         _ => kind == "sheet" && items.is_empty(),
     };
     let tip = if v.get("too_dark").and_then(|x| x.as_bool()).unwrap_or(false) {
         Some("사진이 어두워요. 밝은 곳에서 정면으로 다시 찍으면 더 정확해요.")
     } else if empty {
         Some("값을 읽지 못했어요. 숫자가 잘 보이게 가까이 찍거나 직접 입력해 주세요.")
+    } else if category == Some("DIAPER") && ["빨간색", "검은색", "흰색·회색"].contains(&value["color"].as_str().unwrap_or("")) {
+        Some("빨간색·검은색·흰색 변은 바로 소아과에 사진을 보여 주세요. 진단이 아니라 사진에서 본 색이에요.")
     } else if conf < 0.5 {
         Some("읽은 값이 정확하지 않을 수 있어요. 꼭 확인해 주세요.")
     } else {
@@ -161,7 +188,7 @@ pub async fn run(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let hint = s(&body, "kind");
     let hint = if KINDS.contains(&hint.as_str()) { hint } else { "auto".into() };
     let (img, mime) = media::load(cx, u, &image_id).await?;
-    let sys = "You read photos a parent takes to log baby care: bottle ml scales, baby food bowls, thermometer and baby-scale displays, and handwritten or printed feeding logs. Read only what is visible. Never diagnose. Answer JSON only.";
+    let sys = "You read photos a parent takes to log baby care: bottle ml scales, baby food bowls, thermometer and baby-scale displays, handwritten or printed feeding logs, and opened diapers (urine and stool colour, consistency, amount). Read only what is visible. Never diagnose. Answer JSON only.";
     let raw = ai::vision(cx, "vision", sys, &prompt(&hint), &img, &mime, 900).await?;
     let Some(v) = ai::extract_json(&raw) else {
         worker::console_warn!("scan: unreadable reply: {}", clip(&raw, 400));
@@ -193,6 +220,21 @@ mod tests {
         assert_eq!(r["category"], "BABY_FOOD");
         assert_eq!(r["value"]["amount"], 65.0);
         assert_eq!(r["value"]["ingredients"][1], "애호박");
+    }
+    #[test]
+    fn diaper_photo() {
+        let r = normalize(&json!({"kind":"diaper","diaper":{"pee":true,"poo":true,"color":"노란","texture":"묽음","amount":"보통","pee_amount":"많음"}}), "auto", 0);
+        assert_eq!(r["category"], "DIAPER");
+        assert_eq!(r["value"]["color"], "노란색");
+        assert_eq!(r["value"]["texture"], "묽음");
+        assert_eq!(r["value"]["pee_amount"], "많음");
+        assert!(r["tip"].is_null());
+        let r = normalize(&json!({"kind":"diaper","diaper":{"pee":false,"poo":true,"color":"검은색"}}), "diaper", 0);
+        assert!(r["tip"].as_str().unwrap().contains("소아과"), "red/black/white stool points to the clinic");
+        let r = normalize(&json!({"kind":"diaper","diaper":{"pee":false,"poo":false}}), "diaper", 0);
+        assert_eq!(r["empty"], true);
+        let r = normalize(&json!({"kind":"diaper","diaper":{"pee":true,"poo":false,"color":"갈색"}}), "auto", 0);
+        assert!(r["value"]["color"].is_null(), "no stool colour on a pee-only diaper");
     }
     #[test]
     fn paper_log() {

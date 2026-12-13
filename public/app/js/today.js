@@ -1,6 +1,6 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, uploadImage } from './core.js';
-import { needBaby } from './main.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, pickFile, uploadImage, babyAvatar } from './core.js';
+import { needBaby, render, loadMe } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
 
@@ -12,9 +12,14 @@ const todayStart = () => kstMs(kstDate());
 //  5. numbers come with what they mean ("어제 8번", "열이 조금 있어요")
 export async function today(el) {
   if (needBaby(el)) return;
+  const mode = homeMode();
+  el.append(homeBar(mode));
+  if (mode === 'sitter') return sitter(el);
   const b = S.baby;
   const wrap = h('div');
-  el.append(wrap);
+  const report = h('div');
+  el.append(wrap, h('div', { class: 'sec-h' }, h('h3', null, '이번 주 육아 리포트'), h('a', { href: '#weekly' }, '자세히')), report);
+  import('./journal.js').then((m) => report.append(m.reportCard(b))).catch(() => {});
   let timer = null, last = null, showAll = false;
   const load = async () => {
     const [sm, lg] = await Promise.all([
@@ -66,7 +71,7 @@ export async function today(el) {
         careCard('health', ['health', 'thermo'], '체온', t.max_temp ? `${t.max_temp.toFixed(1)}℃` : '안 쟀어요', t.max_temp ? tempMeaning(t.max_temp).text : '열이 나 보이면 재 주세요',
           () => tempSheet(load), h('span', { class: 'go' }, icon('plus'), '재기'))),
       h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
-        h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·체온계·체중계·수유 기록지'))),
+        h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
       h('div', { class: 'sec-h' }, h('h3', null, '다른 기록'), h('a', { href: '#chat' }, 'AI베베에게 말로 적기 →')),
       h('div', { class: 'more-rec' },
         mini(['health', 'pill'], '약', () => medSheet(load)),
@@ -75,13 +80,15 @@ export async function today(el) {
         mini(['grow', 'ruler'], '키·몸무게', () => growthSheet(load)),
         mini(['grow', 'bath'], '목욕', oneTap('BATH', {}, '목욕')),
         mini(['grow', 'note'], '메모', () => noteSheet(load))),
-      h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('a', { href: '#logs' }, '지난 기록')),
+      h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('span', { class: 'row', style: { gap: '12px' } }, h('a', { href: '#feedlog' }, '수유일지'), h('a', { href: '#logs' }, '지난 기록'))),
       timeline(shown, pending, load),
       todays.length > shown.length ? h('button', { class: 'btn soft block', style: { marginTop: '8px' }, onclick: () => { showAll = true; redraw(); } }, `${todays.length - shown.length}개 더 보기`) : null,
       (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '일정 전체')) : null,
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
       h('div', { class: 'sec-h' }, h('h3', null, '모아 보기')),
       h('div', { class: 'shortcuts' },
+        h('a', { href: '#feedlog' }, catIcon(['feed', 'bottle']), '수유일지'),
+        h('a', { href: '#info/meals' }, catIcon(['food', 'bowl']), '추천 식단'),
         h('a', { href: '#growth' }, catIcon(['grow', 'ruler']), '키·몸무게 그래프'),
         h('a', { href: '#foods' }, catIcon(['food', 'bowl']), '이유식 첫 음식'),
         h('a', { href: '#reports' }, catIcon(['health', 'doctor']), '병원 기록지')),
@@ -94,6 +101,54 @@ export async function today(el) {
   const iv = setInterval(() => load().catch(() => {}), 120000);
   const tick = setInterval(() => tickClocks(wrap), 1000);
   return () => { off(); clearInterval(iv); clearInterval(tick); clearTimeout(timer); };
+}
+
+// ---- home bar: which baby (twins, siblings) and which mode (대시보드 · AI 베이비시터) ----------------------
+const homeMode = () => (localStorage.getItem('bp_home_mode') === 'sitter' ? 'sitter' : 'board');
+function homeBar(mode) {
+  const kids = S.me.babies.length > 1 ? h('div', { class: 'kid-toggle', role: 'group', 'aria-label': '아기 바꾸기' }, ...S.me.babies.map((k) => h('button', {
+    type: 'button', class: k.id === S.baby.id ? 'on' : '', 'aria-pressed': String(k.id === S.baby.id),
+    onclick: busy(async () => {
+      if (k.id === S.baby.id) return;
+      await api('/api/me', { method: 'PATCH', body: { current_baby_id: k.id } });
+      await loadMe(); render();
+    }),
+  }, babyAvatar(k, 28), h('span', null, k.name)))) : null;
+  const modes = h('div', { class: 'mode-toggle' }, seg([['board', '대시보드'], ['sitter', 'AI 베이비시터']], mode, (v) => { localStorage.setItem('bp_home_mode', v); render(); }));
+  return h('div', { class: 'home-bar' }, kids, modes);
+}
+
+// AI 베이비시터: the home screen becomes a chat. Say what happened ("방금 분유 120 먹었어") and it's recorded;
+// ask anything. A thin strip on top still shows the four states, and tapping one opens its usual sheet.
+async function sitter(el) {
+  const b = S.baby;
+  const strip = h('div', { class: 'sitter-strip' });
+  const box = h('div', { class: 'sitter bebe-body' });
+  el.append(strip, box);
+  document.body.classList.add('sitter-on');
+  let chatRef = null;
+  const reload = () => drawStrip().catch(() => {});
+  const drawStrip = async () => {
+    const sm = await api(`/api/summary?baby_id=${b.id}`);
+    const t = sm.today || {}, L = sm.last || {};
+    const pill = (cls, ic, label, val, fn) => h('button', { type: 'button', class: 'st-pill ' + cls, onclick: fn }, catIcon(ic), h('span', null, h('small', null, label), h('b', null, String(val).replace(/(\d+시간) \d+분 전/, '$1 전')))); // "1시간 12분 전" → "1시간 전" fits the pill
+    clear(strip).append(
+      pill('feed', ['feed', 'bottle'], `수유 ${t.feeds || 0}번`, L.FEEDING ? ago(L.FEEDING.at) : '아직', () => feedSheet(null, reload, reload)),
+      pill('diaper', ['diaper', 'diaper'], `쉬 ${t.pee || 0} · 응가 ${t.poo || 0}`, L.DIAPER ? ago(L.DIAPER.at) : '아직', () => diaperSheet(reload)),
+      pill('sleep', ['sleep', 'moon'], sm.sleeping_since ? '자는 중' : '잠', sm.sleeping_since ? dur((Date.now() - sm.sleeping_since) / 60000) : dur(t.sleep_min || 0), () => chatRef?.send({ text: sm.sleeping_since ? '방금 깼어' : '지금 잠들었어' })),
+      pill('health', ['health', 'thermo'], '체온', t.max_temp ? `${t.max_temp.toFixed(1)}℃` : '안 쟀어요', () => tempSheet(reload)));
+  };
+  await reload();
+  const { mountChat } = await import('./chat.js');
+  const chat = mountChat(box, {
+    hello: `안녕하세요, ${b.name}의 AI 베이비시터 AI베베예요.\n있었던 일을 말하듯 적어 주시면 기록해 두고, 궁금한 건 기록을 보고 답해 드려요.`,
+    suggest: ['방금 분유 120 먹었어', '쉬 했어', '응가 했어, 노란색', '지금 잠들었어', '방금 깼어', '오늘 어땠는지 알려줘', '이번 주 육아 리포트 써줘'],
+    noFocus: true,
+    onReply: () => reload(),
+  });
+  chatRef = chat;
+  const off = on((type, m) => { if ((type === 'rt' && m.type === 'log') || type === 'refresh') reload(); });
+  return () => { off(); chat.destroy(); document.body.classList.remove('sitter-on'); };
 }
 
 // ---- live clocks -------------------------------------------------------------------------------------
@@ -285,7 +340,7 @@ function amountPicker(initial, step, presets, unit, max, opt = {}) {
 }
 
 // ---- photo input: read a bottle, bowl, thermometer, scale or paper log; the parent always checks before saving ----
-const SCAN_LABEL = { bottle: '젖병 눈금', food: '이유식', thermo: '체온계 화면', scale: '체중계 화면', sheet: '수유 기록지' };
+const SCAN_LABEL = { bottle: '젖병 눈금', food: '이유식', diaper: '기저귀', thermo: '체온계 화면', scale: '체중계 화면', sheet: '수유 기록지' };
 export async function readPhoto(kind = 'auto') {
   const f = await pickFile('image/*', kind === 'sheet' ? null : 'environment');
   if (!f) return null;
@@ -324,21 +379,21 @@ export async function photoRecord(reload = () => emit('refresh')) {
   if (r) routePhoto(r, reload);
 }
 function routePhoto(r, reload) {
-  const open = { FEEDING: () => feedSheet(null, reload, reload, r), BABY_FOOD: () => foodSheet(reload, r), TEMP: () => tempSheet(reload, r), GROWTH: () => growthSheet(reload, r) }[r.category];
+  const open = { FEEDING: () => feedSheet(null, reload, reload, r), BABY_FOOD: () => foodSheet(reload, r), DIAPER: () => diaperSheet(reload, 'poo', r), TEMP: () => tempSheet(reload, r), GROWTH: () => growthSheet(reload, r) }[r.category];
   if (open && !r.empty) return open();
   if (r.kind === 'sheet' && r.items?.length) return paperLogSheet(r, reload);
   // a baby photo, or nothing readable: read it again as a chosen kind, or show it to AI베베
   sheet('어떤 사진인가요?', (close) => h('div', null,
     h('div', { class: 'scan-note' + (r.kind === 'baby' ? '' : ' warn') }, h('img', { src: r.image_url, alt: '찍은 사진' }),
-      h('div', null, h('b', null, r.kind === 'baby' ? '아기 사진이네요' : '값을 읽지 못했어요'), h('small', null, r.kind === 'baby' ? '피부·대변 같은 상태는 AI베베에게 보여 주세요. 진단 대신 관찰한 내용을 알려 드려요.' : '아래에서 사진 종류를 고르면 다시 읽어 볼게요.'))),
+      h('div', null, h('b', null, r.kind === 'baby' ? '아기 사진이네요' : '값을 읽지 못했어요'), h('small', null, r.kind === 'baby' ? '피부 같은 상태는 AI베베에게 보여 주세요. 진단 대신 관찰한 내용을 알려 드려요. 기저귀 사진이면 아래 ‘기저귀 사진으로 다시 읽기’를 눌러 주세요.' : '아래에서 사진 종류를 고르면 다시 읽어 볼게요.'))),
     h('div', { class: 'list', style: { marginTop: '12px' } },
       h('button', { class: 'li', onclick: async () => { close(); const { openBebe } = await import('./chat.js'); openBebe({ image_id: r.image_id, image_url: r.image_url, mode: 'symptom' }); } },
-        h('span', { class: 'x' }, h('b', null, 'AI베베에게 보여주기'), h('small', { class: 'muted' }, '아기 상태·피부·대변 사진')), h('span', { class: 'chev' }, '›')),
+        h('span', { class: 'x' }, h('b', null, 'AI베베에게 보여주기'), h('small', { class: 'muted' }, '아기 상태·피부 사진')), h('span', { class: 'chev' }, '›')),
       ...Object.entries(SCAN_LABEL).map(([k, l]) => h('button', { class: 'li', onclick: busy(async () => {
         const r2 = await api('/api/scan', { body: { image_id: r.image_id, kind: k } });
         r2.image_url = r.image_url; close();
         if (r2.empty && k !== 'sheet') toast(r2.tip || '값을 읽지 못했어요. 직접 입력해 주세요.', true);
-        const fn = { bottle: () => feedSheet(null, reload, reload, r2), food: () => foodSheet(reload, r2), thermo: () => tempSheet(reload, r2), scale: () => growthSheet(reload, r2), sheet: () => (r2.items?.length ? paperLogSheet(r2, reload) : toast('기록지에서 읽은 줄이 없어요.', true)) }[k];
+        const fn = { bottle: () => feedSheet(null, reload, reload, r2), food: () => foodSheet(reload, r2), diaper: () => diaperSheet(reload, 'poo', r2), thermo: () => tempSheet(reload, r2), scale: () => growthSheet(reload, r2), sheet: () => (r2.items?.length ? paperLogSheet(r2, reload) : toast('기록지에서 읽은 줄이 없어요.', true)) }[k];
         fn();
       }) }, h('span', { class: 'x' }, h('b', null, `${l} 사진으로 다시 읽기`)), h('span', { class: 'chev' }, '›'))))));
 }
@@ -482,38 +537,53 @@ function breastFinish(reload, redraw) {
 }
 
 // 기저귀: pick 쉬 / 응가 / 둘 다; colour is a row of swatches; the rest is optional
-function diaperSheet(reload, mode = 'poo') {
-  const st = { mode, color: '노란색', texture: '보통' };
+// 기저귀: 쉬/응가/둘 다, 응가 색·묽기·양, 쉬 양. 기저귀 사진을 찍으면 이 칸들을 채워 줘요 (저장은 부모가 확인한 뒤에).
+export function diaperSheet(reload, mode = 'poo', pre) {
+  const st = { mode, color: '노란색', texture: '보통', amount: '보통', pee_amount: '보통' };
   const tp = timePicker();
   const SW = [['노란색', '#f4c430'], ['황록색', '#b5b832'], ['초록색', '#5f8f3a'], ['갈색', '#8a5a2b'], ['검은색', '#2a2522'], ['흰색·회색', '#e8e4dc'], ['빨간색(피)', '#c8312a']];
   const sw = h('div', { class: 'swatches' });
-  const drawSw = () => clear(sw).append(...SW.map(([n, c]) => h('button', { type: 'button', class: st.color === n ? 'on' : '', onclick: () => { st.color = n; drawSw(); } }, h('i', { style: { background: c } }), n.replace('(피)', ''))));
-  drawSw();
-  const photo = { id: null };
-  const photoBtn = h('button', { class: 'btn small', type: 'button', onclick: busy(async () => {
-    const { pickFile, uploadImage } = await import('./core.js');
-    const f = await pickFile('image/*', 'environment'); if (!f) return;
-    const r = await uploadImage(f); photo.id = r.id; photoBtn.textContent = '사진 붙였어요 ✓';
-  }) }, icon('cam'), '사진 붙이기');
+  const drawSw = () => clear(sw).append(...SW.map(([n, c]) => h('button', { type: 'button', class: st.color === n ? 'on' : '', 'aria-pressed': String(st.color === n), onclick: () => { st.color = n; drawSw(); } }, h('i', { style: { background: c } }), n.replace('(피)', ''))));
+  const segWrap = (key, opts) => { const w = h('div'); const draw = () => clear(w).append(seg(opts, st[key], (v) => { st[key] = v; })); draw(); return { el: w, draw }; };
+  const texture = segWrap('texture', [['묽음', '묽어요'], ['보통', '보통'], ['단단함', '단단해요']]);
+  const amount = segWrap('amount', [['적음', '조금'], ['보통', '보통'], ['많음', '많이']]);
+  const peeAmount = segWrap('pee_amount', [['적음', '조금'], ['보통', '보통'], ['많음', '많이']]);
   const pooBox = h('div', null,
     h('div', { class: 'field', style: { marginTop: '14px' } }, h('span', null, '응가 색'), sw),
-    h('details', { class: 'opt' }, h('summary', null, '더 적기 (안 해도 돼요)'),
-      h('div', { style: { margin: '10px 0' } }, seg([['묽음', '묽어요'], ['보통', '보통'], ['단단함', '단단해요']], '보통', (v) => (st.texture = v))),
-      photoBtn, h('small', { class: 'muted', style: { display: 'block', marginTop: '6px' } }, '병원에서 보여 주기 좋아요.')));
+    h('div', { class: 'field' }, h('span', null, '묽기'), texture.el),
+    h('div', { class: 'field' }, h('span', null, '응가 양'), amount.el));
+  const peeBox = h('div', { class: 'field', style: { marginTop: '14px' } }, h('span', null, '쉬 양 (몰라도 돼요)'), peeAmount.el);
   const LBL = { pee: '쉬 기록하기', poo: '응가 기록하기', both: '쉬·응가 기록하기' };
+  const show = () => { pooBox.style.display = st.mode === 'pee' ? 'none' : ''; peeBox.style.display = st.mode === 'poo' ? 'none' : ''; go.set(LBL[st.mode]); drawChoice(); };
+  const read = {};
+  const photo = photoInput('diaper', (r) => {
+    const v = r.value || {};
+    st.mode = v.pee && v.poo ? 'both' : v.poo ? 'poo' : 'pee';
+    if (v.color) st.color = v.color === '빨간색' ? '빨간색(피)' : v.color;
+    if (v.texture) st.texture = v.texture;
+    if (v.amount) st.amount = v.amount;
+    if (v.pee_amount) st.pee_amount = v.pee_amount;
+    Object.assign(read, { mode: st.mode, color: st.color, texture: st.texture, amount: st.amount, pee_amount: st.pee_amount });
+    drawSw(); texture.draw(); amount.draw(); peeAmount.draw(); show();
+    return [{ pee: '쉬', poo: '응가', both: '쉬+응가' }[st.mode], v.poo ? v.color : null, v.poo ? v.texture : null, v.poo && v.amount ? `양 ${v.amount}` : null].filter(Boolean).join(' · ');
+  });
   const go = cta(LBL[mode], async () => {
-    const poo = st.mode !== 'pee';
-    await submitLog(close_, reload, 'DIAPER', poo ? { pee: st.mode === 'both', poo: true, color: st.color, texture: st.texture } : { pee: true, poo: false }, tp.at, poo && photo.id ? { image_id: photo.id, source: 'PHOTO' } : {});
+    const poo = st.mode !== 'pee', pee = st.mode !== 'poo';
+    const changed = ['mode', 'color', 'texture', 'amount', 'pee_amount'].some((k) => read[k] !== undefined && read[k] !== st[k]);
+    const value = { pee, poo, ...(poo ? { color: st.color, texture: st.texture, amount: st.amount } : {}), ...(pee ? { pee_amount: st.pee_amount } : {}) };
+    await submitLog(close_, reload, 'DIAPER', value, tp.at, photo.extra(changed));
   });
   const choice = h('div', { class: 'choice three' });
-  const drawChoice = () => {
+  function drawChoice() {
     clear(choice).append(...[['pee', '쉬', 'drop'], ['poo', '응가', 'poo'], ['both', '둘 다', 'diaper']].map(([k, l, ic]) =>
-      h('button', { type: 'button', class: st.mode === k ? 'on' : '', 'aria-pressed': String(st.mode === k), onclick: () => { st.mode = k; drawChoice(); pooBox.style.display = k === 'pee' ? 'none' : ''; go.set(LBL[k]); } }, catIcon(['diaper', ic]), l)));
-  };
-  drawChoice();
-  pooBox.style.display = mode === 'pee' ? 'none' : '';
+      h('button', { type: 'button', class: st.mode === k ? 'on' : '', 'aria-pressed': String(st.mode === k), onclick: () => { st.mode = k; show(); } }, catIcon(['diaper', ic]), l)));
+  }
+  drawSw();
   let close_;
-  return sheet('기저귀', (close) => { close_ = close; return h('div', null, choice, pooBox, tp.el, go.el); });
+  const el = sheet('기저귀', (close) => { close_ = close; return h('div', null, photo.el, choice, pooBox, peeBox, tp.el, go.el); });
+  show();
+  if (pre) photo.show(pre);
+  return el;
 }
 
 export function tempSheet(reload, pre) {

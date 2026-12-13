@@ -350,6 +350,8 @@ const views = {
   foods: () => import('./health.js').then((m) => m.foods),
   reports: () => import('./health.js').then((m) => m.reports),
   info: () => import('./info.js').then((m) => m.info),
+  feedlog: () => import('./journal.js').then((m) => m.feedlog),
+  weekly: () => import('./journal.js').then((m) => m.weekly),
   calendar: () => import('./calendar.js').then((m) => m.calendar),
   local: () => import('./local.js').then((m) => m.local),
   community: () => import('./local.js').then((m) => m.community),

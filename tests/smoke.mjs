@@ -87,6 +87,8 @@ console.log('care');
 r = await api('POST', '/api/care', { baby_id: BABY, category: 'FEEDING', value: { type: 'formula', ml: 120 } }, B); check('dad logs formula', r.s === 200, r.j);
 r = await api('POST', '/api/care', { baby_id: BABY, category: 'FEEDING', value: { type: 'formula', ml: 9000 } }, B); check('absurd ml rejected', r.s === 400, r.j);
 r = await api('POST', '/api/care', { baby_id: BABY, category: 'DIAPER', value: { pee: true, poo: true, color: 'yellow' } }, A); check('diaper', r.s === 200, r.j);
+r = await api('POST', '/api/care', { baby_id: BABY, category: 'DIAPER', value: { pee: false, poo: true, color: '갈색', texture: '묽음', amount: '많음', pee_amount: 'lots' } }, A);
+check('diaper keeps stool amount, drops unknown pee amount', r.s === 200 && r.j.log?.value?.amount === '많음' && !r.j.log?.value?.pee_amount && /갈색·묽음·많음/.test(r.j.log?.text || ''), r.j);
 const LOGID = r.j.id || r.j.log?.id;
 r = await api('POST', '/api/care', { baby_id: BABY, category: 'TEMP', value: { c: 38.4 } }, A);
 check('fever log → red flag (D+40)', r.s === 200 && (r.j.log?.alerts || []).length > 0, r.j);

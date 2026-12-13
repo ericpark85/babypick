@@ -1,9 +1,9 @@
 // Night mode. Loaded in <head> before the styles paint, so the screen never flashes white at 3am.
-// Choice is kept on this phone only: auto (follow the phone) · clock (9pm–7am) · day · night.
+// Choice is kept on this phone only: day (default) · auto (follow the phone) · clock (9pm–7am) · night.
 (function () {
   var KEY = 'bp-theme';
   var dark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  function mode() { try { return localStorage.getItem(KEY) || 'auto'; } catch (e) { return 'auto'; } }
+  function mode() { try { return localStorage.getItem(KEY) || 'day'; } catch (e) { return 'day'; } }
   function isNight(m) {
     if (m === 'night') return true;
     if (m === 'day') return false;

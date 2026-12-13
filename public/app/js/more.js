@@ -38,11 +38,11 @@ export async function more(el, route) {
 // night mode: kept on this phone only (each parent picks for their own phone)
 function themeBox() {
   const T = window.bpTheme;
-  const NOTE = { auto: '휴대폰이 다크 모드면 검은 화면으로 바뀌어요.', clock: '밤 9시부터 아침 7시까지 검은 화면이에요. 새벽 수유 때 눈이 덜 부셔요.', day: '언제나 밝은 화면이에요.', night: '언제나 검은 화면이에요.' };
-  const note = h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '8px 2px 0' } }, NOTE[T ? T.mode() : 'auto']);
+  const NOTE = { auto: '휴대폰이 다크 모드면 검은 화면으로 바뀌어요.', clock: '밤 9시부터 아침 7시까지 검은 화면이에요. 새벽 수유 때 눈이 덜 부셔요.', day: '언제나 밝은 화면이에요. 처음에는 이 설정이에요.', night: '언제나 검은 화면이에요.' };
+  const note = h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '8px 2px 0' } }, NOTE[T ? T.mode() : 'day']);
   if (!T) return h('div', { class: 'card' }, note);
   return h('div', { class: 'card' },
-    seg([['auto', '자동'], ['clock', '밤에만'], ['day', '밝게'], ['night', '어둡게']], T.mode(), (v) => { T.set(v); note.textContent = NOTE[v]; }),
+    seg([['day', '밝게'], ['auto', '자동'], ['clock', '밤에만'], ['night', '어둡게']], T.mode(), (v) => { T.set(v); note.textContent = NOTE[v]; }),
     note);
 }
 

@@ -168,19 +168,47 @@ export function toast(msg, err = false) {
 export function fail(e) { toast(e?.message || String(e), true); }
 
 /** Bottom sheet. content: Node or (close) => Node. Returns close(). */
+// Every sheet gets a ✕ and closes with the phone's back button: opening pushes a history entry (same URL),
+// back pops it. Closing by ✕/backdrop/Esc pops that entry too, unless the code moved to another page right away.
+let sheetSeq = 0;
+const openSheets = [];
+window.addEventListener('popstate', () => {
+  const level = history.state?.bpSheet || 0;
+  for (const s of openSheets.slice().reverse()) if (s.id > level) s.close(true);
+});
 export function sheet(title, content, opts = {}) {
   const bg = h('div', { class: 'sheet-bg' });
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esc); opts.onClose?.(); };
-  const esc = (e) => { if (e.key === 'Escape') close(); };
-  const body = typeof content === 'function' ? content(close) : content;
-  bg.append(h('div', { class: 'sheet', role: 'dialog', 'aria-label': title }, h('div', { class: 'grab' }), title ? h('h3', null, title) : null, body));
+  const id = ++sheetSeq;
+  const rec = { id, close: null };
+  let closed = false;
+  const close = (fromPop) => {
+    if (closed) return;
+    closed = true;
+    bg.remove(); document.removeEventListener('keydown', esc);
+    openSheets.splice(openSheets.indexOf(rec), 1);
+    if (fromPop !== true) {
+      const href = location.href;
+      setTimeout(() => { if (location.href === href && history.state?.bpSheet === id) history.back(); }, 0);
+    }
+    opts.onClose?.();
+  };
+  rec.close = close;
+  const esc = (e) => { if (e.key === 'Escape' && openSheets[openSheets.length - 1] === rec) close(); };
+  const body = typeof content === 'function' ? content(() => close()) : content;
+  const x = h('button', { type: 'button', class: 'sheet-x', 'aria-label': '닫기', onclick: () => close() }, '✕');
+  bg.append(h('div', { class: 'sheet', role: 'dialog', 'aria-label': title || '창' }, h('div', { class: 'grab' }),
+    h('div', { class: 'sheet-h' }, title ? h('h3', null, title) : h('span'), x), body));
   bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
   document.addEventListener('keydown', esc);
   document.body.append(bg);
+  openSheets.push(rec);
+  history.pushState({ ...(history.state || {}), bpSheet: id }, '');
   // no keyboard popping up unless the sheet is about typing (one-handed use)
   if (opts.focus) setTimeout(() => bg.querySelector('input[type=text],input:not([type]),textarea')?.focus?.(), 60);
-  return close;
+  return () => close();
 }
+/** Close every open sheet (used when leaving a screen). */
+export function closeSheets() { for (const s of openSheets.slice().reverse()) s.close(); }
 export function confirmSheet(title, msg, okLabel = '확인', danger = false) {
   return new Promise((res) => {
     sheet(title, (close) => h('div', null, h('p', { class: 'ink2' }, msg), h('div', { class: 'actions' },
