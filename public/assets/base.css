@@ -134,8 +134,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn.block { width: 100%; }
 .btn svg { width: 19px; height: 19px; flex: none; }
 
-label.field { display: block; margin: 0 0 14px; }
-label.field > span { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; font-weight: 700; letter-spacing: .02em; }
+label.field, div.field { display: block; margin: 0 0 14px; }
+label.field > span, div.field > span { display: block; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; font-weight: 700; letter-spacing: .02em; }
 .input, input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=time], input[type=datetime-local], input[type=search], input[type=tel], select, textarea {
   width: 100%; min-height: 50px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--ink); outline: none; transition: border-color .15s, box-shadow .15s;
 }

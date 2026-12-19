@@ -15,7 +15,7 @@ pub struct L {
     pub at: i64,
     pub end: Option<i64>,
 }
-fn from_row(r: &Value) -> L {
+pub fn from_row(r: &Value) -> L {
     L { cat: s(r, "category"), v: pj(r, "value_json"), at: i(r, "logged_at"), end: oi(r, "end_at") }
 }
 
@@ -53,7 +53,7 @@ pub fn feed_gap_default(days: i64) -> i64 {
     }
 }
 /// (days old, months — corrected for babies born early) at time t; None before birth.
-fn age_at(t: i64, bb: &Value) -> Option<(i64, i64)> {
+pub fn age_at(t: i64, bb: &Value) -> Option<(i64, i64)> {
     let birth = parse_date(&s(bb, "birth_date"))?;
     let today = kst_day(t);
     if today < birth {
@@ -405,6 +405,7 @@ pub async fn run(cx: &Cx) -> R<i64> {
         .iter()
         .map(|r| s(r, "dedupe_key"))
         .collect();
+    let fed = crate::remind::feed_covered(cx).await.unwrap_or_default();
     let mut st = vec![];
     let mut fams: HashSet<String> = HashSet::new();
     for bb in &babies {
@@ -415,6 +416,9 @@ pub async fn run(cx: &Cx) -> R<i64> {
         let mut out: Vec<(String, String, String, String, String)> = vec![]; // kind, title, body, link, key
         for td in todos(t, bb, bl, &sched) {
             if let Some(k) = os(&td, "key") {
+                if s(&td, "kind") == "feed" && fed.contains(&bid) {
+                    continue; // the family set its own feeding reminder (알림 시간)
+                }
                 out.push(("sitter".into(), format!("{} · {}", s(bb, "name"), s(&td, "title")), s(&td, "body"), format!("/app/{}", s(&td, "link")), format!("sit:{bid}:{k}")));
             }
         }

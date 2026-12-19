@@ -456,6 +456,7 @@ const views = {
   voice: () => import('./voice.js').then((m) => m.voice),
   studio: () => import('./studio.js').then((m) => m.studio),
   credits: () => import('./credits.js').then((m) => m.credits),
+  reminders: () => import('./reminders.js').then((m) => m.reminders),
 };
 
 let cleanup = null, renderSeq = 0;

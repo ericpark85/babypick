@@ -27,6 +27,7 @@ mod report;
 mod scan;
 mod sitter;
 mod credits;
+mod remind;
 mod studio;
 mod util;
 mod voice;
@@ -244,6 +245,11 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Post, ["api", "studio", "jobs"]) => studio::create(cx, u, body(&mut req).await?).await,
         (Method::Get, ["api", "studio", "jobs", id]) => studio::job(cx, u, id).await,
         (Method::Delete, ["api", "studio", "jobs", id]) => studio::delete(cx, u, id).await,
+        (Method::Get, ["api", "reminders"]) => remind::get(cx, u, q).await,
+        (Method::Post, ["api", "reminders"]) => remind::create(cx, u, body(&mut req).await?).await,
+        (Method::Post, ["api", "reminders", "auto"]) => remind::auto(cx, u, body(&mut req).await?).await,
+        (Method::Patch, ["api", "reminders", id]) => remind::update(cx, u, id, body(&mut req).await?).await,
+        (Method::Delete, ["api", "reminders", id]) => remind::delete(cx, u, id).await,
         (Method::Get, ["api", "credits"]) => credits::get(cx, u).await,
         (Method::Post, ["api", "credits", "pay"]) => credits::pay_create(cx, u, body(&mut req).await?).await,
         (Method::Post, ["api", "credits", "pay", id, "confirm"]) => credits::pay_confirm(cx, u, id).await,

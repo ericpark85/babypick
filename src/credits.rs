@@ -26,8 +26,11 @@ pub const FEATURES: [(&str, &str, i64, f64); 1] = [
 ];
 
 /// Assumptions for the margin check (kept on the safe side).
+#[allow(dead_code)] // used by the margin test
 pub const FX_KRW_PER_USD: f64 = 1_500.0;
+#[allow(dead_code)] // used by the margin test
 pub const CARD_FEE: f64 = 0.035; // of the price incl. VAT
+#[allow(dead_code)] // used by the margin test
 pub const MIN_MARGIN: f64 = 0.5;
 
 pub fn cost(feature: &str) -> i64 {
@@ -35,6 +38,7 @@ pub fn cost(feature: &str) -> i64 {
 }
 
 /// Margin of one feature when the credits were bought in `pack`.
+#[allow(dead_code)] // used by the margin test
 pub fn margin(pack: &(&str, i64, i64, i64), feature: &(&str, &str, i64, f64)) -> f64 {
     let krw_per_credit = pack.3 as f64 / (pack.1 + pack.2) as f64;
     let gross = krw_per_credit * feature.2 as f64;

@@ -107,6 +107,10 @@ pub async fn run_scheduler(cx: &Cx) -> R<()> {
             }
         }
     }
+    // 3.5) 알림 시간 (수유·약·이유식·잘 준비) and 자동 맞춤
+    if let Err(e) = crate::remind::run(cx).await {
+        worker::console_error!("reminders: {:?}", e);
+    }
     // 4) AI 베이비시터: 지금 할 일 알림, 8시 브리핑·21시 정리 → then wake phones that have new notifications
     if let Err(e) = crate::sitter::run(cx).await {
         worker::console_error!("sitter: {:?}", e);

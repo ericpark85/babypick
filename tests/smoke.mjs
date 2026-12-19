@@ -254,6 +254,35 @@ console.log('studio');
   }
 }
 
+console.log('reminders');
+{
+  r = await api('GET', '/api/reminders?baby_id=' + BABY, undefined, A); check('reminders: info', r.s === 200 && Array.isArray(r.j.items) && Array.isArray(r.j.suggest) && r.j.auto?.on === false, r.j);
+  check('reminders: feeding suggested from logs/age', r.j.suggest.some((x) => x.kind === 'feed' && (x.interval_min || x.times.length)), r.j.suggest);
+  r = await api('POST', '/api/reminders', { baby_id: BABY, kind: 'med', title: '약: 해열제', times: ['20:00', '08:00'], until_day: '2099-01-01', note: '5ml' }, A);
+  check('reminders: create medicine', r.s === 200 && r.j.item.times.join() === '08:00,20:00' && r.j.item.source === 'manual', r.j);
+  const R1 = r.j.item?.id;
+  r = await api('POST', '/api/reminders', { baby_id: BABY, kind: 'med', times: ['26:00'] }, A); check('reminders: bad time refused', r.s === 400, r.j);
+  r = await api('POST', '/api/reminders', { baby_id: BABY, kind: 'med', mode: 'interval', interval_min: 120 }, A); check('reminders: interval only for feeding', r.s === 400, r.j);
+  r = await api('POST', '/api/reminders', { baby_id: BABY, kind: 'med', times: ['08:00'], until_day: '2001-01-01' }, A); check('reminders: past end day refused', r.s === 400, r.j);
+  r = await api('POST', '/api/reminders', { baby_id: BABY, kind: 'food', times: ['10:00'] }, H); check('reminders: helper cannot create', r.s === 403, r.j);
+  r = await api('GET', '/api/reminders?baby_id=' + BABY, undefined, H); check('reminders: helper can see', r.s === 200 && r.j.helper === true && r.j.items.some((x) => x.id === R1), r.j);
+  r = await api('PATCH', '/api/reminders/' + R1, { enabled: false }, C); check('reminders: other family blocked', r.s >= 400 && r.s < 500, r.j);
+  r = await api('PATCH', '/api/reminders/' + R1, { enabled: false }, B); check('reminders: switch off', r.s === 200 && r.j.item.enabled === false, r.j);
+  r = await api('POST', '/api/reminders/auto', { baby_id: BABY, on: true, apply: true }, A);
+  check('reminders: auto on applies recommendation', r.s === 200 && r.j.set >= 1 && r.j.items.some((x) => x.source === 'auto' && x.kind === 'feed' && x.reason), r.j);
+  const AUTO = r.j.items?.find((x) => x.source === 'auto');
+  r = await api('POST', '/api/reminders/auto', { baby_id: BABY, apply: true }, A);
+  check('reminders: re-apply replaces, no duplicates', r.j.items.filter((x) => x.source === 'auto' && x.kind === 'feed').length === 1 && r.j.items.some((x) => x.id === R1), r.j.items);
+  const AUTO2 = r.j.items?.find((x) => x.source === 'auto' && x.kind === 'feed');
+  r = await api('PATCH', '/api/reminders/' + AUTO2.id, { kind: 'feed', mode: 'interval', interval_min: 200 }, A); check('reminders: editing makes it the family\'s own', r.s === 200 && r.j.item.source === 'manual' && r.j.item.interval_min === 200, r.j);
+  r = await api('POST', '/api/reminders/auto', { baby_id: BABY, apply: true }, A);
+  check('reminders: own feeding reminder is kept, not doubled', r.j.items.filter((x) => x.kind === 'feed').length === 1 && r.j.items.find((x) => x.kind === 'feed').interval_min === 200, r.j.items);
+  r = await api('GET', '/api/reminders?baby_id=' + BABY, undefined, A); check('reminders: auto stays on', r.j.auto.on === true && r.j.auto.tuned_at > 0, r.j.auto);
+  r = await api('DELETE', '/api/reminders/' + R1, undefined, A); check('reminders: delete', r.s === 200, r.j);
+  r = await api('DELETE', '/api/reminders/' + R1, undefined, A); check('reminders: deleted is gone', r.s === 404, r.j);
+  void AUTO;
+}
+
 console.log('revoke & admin');
 if (helperMember) { r = await api('PATCH', '/api/family/members/' + (helperMember.user_id || helperMember.id), { action: 'revoke' }, A); check('revoke helper', r.s === 200, r.j); }
 r = await api('GET', '/api/care?baby_id=' + BABY, undefined, H); check('revoked helper loses access', r.s >= 400, r.j);

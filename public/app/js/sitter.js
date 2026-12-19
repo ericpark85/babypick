@@ -139,6 +139,7 @@ export function alertsBox() {
       h('span', null, h('b', null, label), h('br'), h('small', { class: 'muted' }, sub)));
     clear(box).append(
       toggle('AI 베이비시터 알림', '다음 수유, 기저귀 확인, 졸려할 때, 체온 다시 재기, 이유식, 아침 8시 브리핑·밤 9시 하루 정리', al.on, 'on'),
+      h('a', { class: 'btn small block', href: '#reminders', style: { margin: '2px 0 10px' } }, '수유·약·이유식 알림 시간 정하기'),
       toggle('밤에도 알려 주기', '밤 10시~아침 7시에도 수유·체온 알림을 받아요 (24시간)', al.night, 'night'),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '10px', flexWrap: 'wrap' } },
         st.on
