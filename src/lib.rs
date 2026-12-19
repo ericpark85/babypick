@@ -26,6 +26,7 @@ mod redflag;
 mod report;
 mod scan;
 mod sitter;
+mod studio;
 mod util;
 mod voice;
 
@@ -136,6 +137,10 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
             return google::mail_inbound(cx, token, sec, b2).await;
         }
         (Method::Get, ["api", "media", id]) => return media::serve(cx, id, &q).await,
+        (Method::Get, ["api", "studio", "v", id]) => {
+            let rg = req.headers().get("range")?;
+            return studio::serve(cx, id, &q, rg).await;
+        }
         (Method::Get, ["api", "r", t]) => {
             let pw = req.headers().get("x-report-password")?;
             return report::public(cx, t, pw).await;
@@ -233,6 +238,11 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Patch, ["api", "voice", "clips", id]) => voice::update(cx, u, id, body(&mut req).await?).await,
         (Method::Delete, ["api", "voice", "clips", id]) => voice::delete(cx, u, id).await,
         (Method::Post, ["api", "voice", "say"]) => voice::say(cx, u, body(&mut req).await?).await,
+        // AI베베 스튜디오
+        (Method::Get, ["api", "studio"]) => studio::get(cx, u, q).await,
+        (Method::Post, ["api", "studio", "jobs"]) => studio::create(cx, u, body(&mut req).await?).await,
+        (Method::Get, ["api", "studio", "jobs", id]) => studio::job(cx, u, id).await,
+        (Method::Delete, ["api", "studio", "jobs", id]) => studio::delete(cx, u, id).await,
         // reports
         (Method::Get, ["api", "reports"]) => report::list(cx, u).await,
         (Method::Post, ["api", "reports"]) => report::create(cx, u, body(&mut req).await?).await,

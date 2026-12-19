@@ -415,6 +415,7 @@ const views = {
   notifications: () => import('./more.js').then((m) => m.notifications),
   more: () => import('./more.js').then((m) => m.more),
   voice: () => import('./voice.js').then((m) => m.voice),
+  studio: () => import('./studio.js').then((m) => m.studio),
 };
 
 let cleanup = null, renderSeq = 0;

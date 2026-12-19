@@ -416,6 +416,8 @@ pub async fn delete_me(cx: &Cx, u: &User, body: Value) -> R<Response> {
         for t in ["care_logs", "schedules", "chat_sessions", "reports", "supplies", "voice_clips", "babies"] {
             st.push(db::stmt(&cx.db, &format!("DELETE FROM {t} WHERE family_id = ?1"), a![fid.clone()])?);
         }
+        st.push(db::stmt(&cx.db, "DELETE FROM studio_chunks WHERE job_id IN (SELECT id FROM studio_jobs WHERE family_id = ?1)", a![fid.clone()])?);
+        st.push(db::stmt(&cx.db, "DELETE FROM studio_jobs WHERE family_id = ?1", a![fid.clone()])?);
         st.push(db::stmt(&cx.db, "DELETE FROM media WHERE scope = ?1", a![format!("family:{fid}")])?);
         st.push(db::stmt(&cx.db, "DELETE FROM families WHERE id = ?1", a![fid])?);
     }

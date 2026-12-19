@@ -195,6 +195,46 @@ console.log('voice');
   r = await api('POST', '/api/voice/say', { baby_id: BABY, text: '사랑해' }, A); check('voice: deleted clip not used', r.s === 200 && r.j.missing.join() === '사랑해', r.j);
 }
 
+console.log('studio');
+{
+  const sleep = (ms) => new Promise((r2) => setTimeout(r2, ms));
+  r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: info', r.s === 200 && r.j.motions?.length === 5 && Array.isArray(r.j.jobs), r.j);
+  const enabled = r.j.paid?.enabled;
+  r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile' }, A);
+  if (!enabled) check('studio: off without key → 503', r.s === 503, r.j);
+  else {
+    check('studio: consent required', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, H); check('studio: helper cannot create', r.s === 403, r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'dance', consent: true }, A); check('studio: unknown motion', r.s === 400, r.j);
+    r = await api('POST', '/api/media', { data: Buffer.alloc(64).toString('base64'), mime: 'audio/wav', kind: 'audio' }, A);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: r.j.id, motion: 'smile', consent: true }, A); check('studio: audio is not a photo', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, A); check('studio: create', r.s === 200 && r.j.job?.status === 'running', r.j);
+    const J = r.j.job?.id;
+    r = await api('GET', '/api/studio/jobs/' + J, undefined, C); check('studio: other family blocked', r.s >= 400 && r.s < 500, r.j);
+    let job = null;
+    for (let n = 0; n < 6 && job?.status !== 'done'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + J, undefined, A)).j.job; }
+    check('studio: finished and stored', job?.status === 'done' && job.video && job.size > 1_000_000, job);
+    const VURL = job?.video;
+    if (job?.video) {
+      let v = await fetch(BASE + job.video, { headers: { range: 'bytes=0-1' } });
+      check('studio: video range 206', v.status === 206 && v.headers.get('content-range') === `bytes 0-1/${job.size}` && (await v.arrayBuffer()).byteLength === 2, v.status);
+      v = await fetch(BASE + job.video); check('studio: whole video', v.status === 200 && (await v.arrayBuffer()).byteLength === job.size, v.status);
+      v = await fetch(BASE + job.video.replace(/s=[^&]+/, 's=AAAAAAAAAAAAAAAAAAAAAA')); check('studio: bad signature refused', v.status === 403, v.status);
+    }
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, B); check('studio: family member sees video', r.s === 200 && r.j.jobs.some((x) => x.id === J && x.video), r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'sleep', consent: true }, A); const F = r.j.job?.id;
+    job = null;
+    for (let n = 0; n < 6 && job?.status !== 'failed'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + F, undefined, A)).j.job; }
+    check('studio: rejected photo reported gently', job?.status === 'failed' && /다른 사진/.test(job.error), job);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: failed job not counted', r.j.paid.used === 1, r.j.paid);
+    await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'look', consent: true }, A);
+    await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'hands', consent: true }, A);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'closer', consent: true }, A); check('studio: monthly limit', r.s === 429, r.j);
+    r = await api('DELETE', '/api/studio/jobs/' + J, undefined, A); check('studio: delete', r.s === 200, r.j);
+    if (VURL) { const v = await fetch(BASE + VURL); check('studio: deleted video gone', v.status === 404, v.status); }
+  }
+}
+
 console.log('revoke & admin');
 if (helperMember) { r = await api('PATCH', '/api/family/members/' + (helperMember.user_id || helperMember.id), { action: 'revoke' }, A); check('revoke helper', r.s === 200, r.j); }
 r = await api('GET', '/api/care?baby_id=' + BABY, undefined, H); check('revoked helper loses access', r.s >= 400, r.j);

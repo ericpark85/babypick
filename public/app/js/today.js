@@ -75,6 +75,8 @@ export async function today(el) {
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
       h('div', { class: 'sec-h' }, h('h3', null, '자주 쓰는 메뉴')),
       menuGrid(),
+      h('a', { class: 'photo-rec', href: '#studio', style: { marginTop: '12px' } }, icon('image'),
+        h('span', null, h('b', null, 'AI베베 스튜디오'), h('small', null, `${b.name} 사진과 목소리로 추억 영상 만들기`))),
     );
   };
   await load();
@@ -137,6 +139,7 @@ function moreSheet(reload, redraw) {
     item(['grow', 'bath'], '목욕', '지금 시간으로 바로 기록해요', async () => { const r = await saveLog({ category: 'BATH', value: {} }); undoToast('목욕 기록했어요', r.log?.id, reload); reload(); }),
     item(['grow', 'note'], '메모', '아기에 대해 적어 두기', () => noteSheet(reload)),
     item(['grow', 'mic'], '아이 목소리', '녹음해 두고 글자로 골라 들려주기', () => { location.hash = '#voice'; }),
+    item(['grow', 'image'], 'AI베베 스튜디오', '사진과 아이 목소리로 영상 만들기', () => { location.hash = '#studio'; }),
     item(['health', 'doctor'], '건강 기록', '병원 진료·증상 메모·진료용 요약', () => healthSheet(reload).catch(fail))); });
 }
 
