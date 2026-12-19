@@ -9,4 +9,4 @@ const sh = (cmd, args) => {
 if (!process.argv.includes('--skip-tests')) sh('node', ['scripts/test.mjs']);
 sh('npx', ['wrangler', 'd1', 'migrations', 'apply', 'babypick-db', '--remote']);
 sh('npx', ['wrangler', 'deploy']);
-console.log('\nDeployed: https://babypick.prototie-ent.workers.dev  (admin: /admin/)');
+console.log('\nDeployed: https://babypick.net (also https://babypick.prototie-ent.workers.dev)  (admin: /admin/)');

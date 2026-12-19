@@ -68,7 +68,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
 fn canonical_redirect(cx: &Cx, url: &worker::Url, method: &Method) -> Option<String> {
     let site = cx.var("SITE_URL")?;
     let canon = worker::Url::parse(&site).ok()?.host_str()?.to_string();
-    let host = url.host_str()?.to_string();
+    let host = cx.host.clone();
     redirect_target(&canon, &host, url.path(), url.query(), matches!(method, Method::Get | Method::Head)).map(|pq| format!("https://{canon}{pq}"))
 }
 

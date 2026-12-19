@@ -2,7 +2,7 @@
 
 신생아~24개월 AI 육아 슈퍼앱. Rust(workers-rs)로 만든 Cloudflare Worker 하나에 PWA 프론트엔드를 함께 배포합니다.
 
-- 서비스: https://babypick.prototie-ent.workers.dev (앱 `/app/`, 운영 콘솔 `/admin/`)
+- 서비스: https://babypick.net (앱 `/app/`, 운영 콘솔 `/admin/`). 도메인은 다른 Cloudflare 계정에 있어 `proxy/worker.js` 중계 워커로 연결돼 있어요.
 - 운영: (주)프로토타이
 
 ## 구성

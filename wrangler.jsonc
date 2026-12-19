@@ -17,7 +17,7 @@
   ],
   "ai": { "binding": "AI", "remote": true },
   "vars": {
-    "SITE_URL": "https://babypick.prototie-ent.workers.dev",
+    "SITE_URL": "https://babypick.net",
     "ADMIN_EMAILS": "shpark@prototie.net,prototie@prototie.net,biz@prototie.net",
     "AI_DAILY_CALLS": "600",
     // PortOne V2 (same store/channel as the other Prototie services). The API secret is a Worker secret:

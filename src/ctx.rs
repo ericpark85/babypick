@@ -10,6 +10,8 @@ pub struct Cx {
     pub db: D1Database,
     pub origin: String,
     pub ip: String,
+    /// Host the visitor typed: the request's own, or the one the babypick.net forwarder reports.
+    pub host: String,
 }
 
 impl Cx {
@@ -19,7 +21,24 @@ impl Cx {
         let origin = format!("{}://{}", url.scheme(), url.host_str().unwrap_or("localhost"))
             + &url.port().map(|p| format!(":{p}")).unwrap_or_default();
         let ip = req.headers().get("cf-connecting-ip")?.unwrap_or_else(|| "local".into());
-        Ok(Self { env, db, origin, ip })
+        let host = url.host_str().unwrap_or("localhost").to_string();
+        let mut cx = Self { env, db, origin, ip, host };
+        // babypick.net is served by a small forwarder (proxy/worker.js) in the account that owns the domain until
+        // the domain can move here. Cloudflare stamps a Worker's subrequests with CF-Worker: <its zone>, so only
+        // that forwarder can say which host and visitor IP it saw.
+        let h = req.headers();
+        if let Some(zone) = h.get("cf-worker")? {
+            if zone == "babypick.net" {
+                if let Some(fh) = h.get("x-bp-host")?.filter(|v| v.ends_with("babypick.net")) {
+                    cx.origin = format!("https://{fh}");
+                    cx.host = fh;
+                }
+                if let Some(fip) = h.get("x-bp-ip")?.filter(|v| !v.is_empty()) {
+                    cx.ip = fip;
+                }
+            }
+        }
+        Ok(cx)
     }
     /// Secret or plain var; empty strings count as unset.
     pub fn var(&self, k: &str) -> Option<String> {
@@ -203,7 +222,8 @@ impl Cx {
     /// Context without an incoming request (Durable Object alarms).
     pub fn bare(env: Env) -> worker::Result<Self> {
         let db = env.d1("DB")?;
-        let origin = env.var("SITE_URL").map(|v| v.to_string()).unwrap_or_else(|_| "https://babypick.prototie-ent.workers.dev".into());
-        Ok(Self { env, db, origin, ip: "internal".into() })
+        let origin = env.var("SITE_URL").map(|v| v.to_string()).unwrap_or_else(|_| "https://babypick.net".into());
+        let host = origin.trim_start_matches("https://").to_string();
+        Ok(Self { env, db, origin, ip: "internal".into(), host })
     }
 }
