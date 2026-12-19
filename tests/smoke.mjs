@@ -290,6 +290,12 @@ r = await api('PATCH', '/api/family/members/x', { action: 'revoke' }, B); check(
 r = await api('GET', '/api/admin/stats', undefined, A); check('non-admin blocked from admin', r.s === 403, r.j);
 r = await api('POST', '/api/care', { baby_id: BABY, category: 'FEEDING', value: { type: 'formula', ml: 100 } }, A, { origin: 'https://evil.example' }); check('cross-origin POST blocked', r.s === 403, r.j);
 r = await api('POST', '/sso/hub', undefined); check('sso without secret → 404', r.s === 404, r.j);
+r = await api('POST', '/api/auth/handoff', {}, A); check('handoff code', r.s === 200 && r.j.code?.length === 48, r.j);
+{ const code = r.j.code;
+  r = await api('POST', '/api/auth/handoff/redeem', { code }); check('handoff redeem → tokens', r.s === 200 && !!r.j.tokens?.access, r.j);
+  r = await api('POST', '/api/auth/handoff/redeem', { code }); check('handoff code works once', r.s === 401, r.j); }
+r = await api('POST', '/api/auth/handoff', {}); check('handoff needs login', r.s === 401, r.j);
+r = await api('GET', '/robots.txt'); check('robots.txt', r.s === 200, r.j);
 r = await api('DELETE', '/api/me', { confirm: '탈퇴' }, C); check('delete account', r.s === 200, r.j);
 
 console.log(`\n${pass} passed, ${fail} failed in ${((Date.now() - t0) / 1000).toFixed(1)}s`);

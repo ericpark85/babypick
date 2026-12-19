@@ -732,6 +732,34 @@ pub async fn set_location(cx: &Cx, u: &User, body: Value) -> R<Response> {
 
 /// 통합 어드민(prototie-admin) SSO — spec: prototie_admin/docs/sso.md.
 /// POST /sso/hub (form field `t`), token = base64url(payload).base64url(HMAC-SHA256(secret, payloadPart)), aud = "babypick".
+/// Moving to a new address (babypick.net): the old page asks for a one-time code and opens the new address with
+/// it, so the family stays signed in. The code lives 2 minutes and works once.
+pub async fn handoff(cx: &Cx, u: &User) -> R<Response> {
+    if !db::rate_ok(&cx.db, &format!("handoff:{}", u.id), 20, HOUR).await? {
+        return Err(too_many());
+    }
+    let code = hex(&rand_bytes(24));
+    db::kv_set(&cx.db, &format!("ho:{code}"), &u.id).await?;
+    ok(json!({ "code": code }))
+}
+
+pub async fn handoff_redeem(cx: &Cx, body: Value) -> R<Response> {
+    if !db::rate_ok(&cx.db, &format!("handoff_ip:{}", cx.ip), 30, HOUR).await? {
+        return Err(too_many());
+    }
+    let code = s(&body, "code");
+    if code.len() != 48 || !code.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(AppErr::Http(400, "로그인 이어가기 코드가 올바르지 않아요. 다시 로그인해 주세요.".into()));
+    }
+    let key = format!("ho:{code}");
+    // single use: only the request that deletes the row gets the user
+    let row = db::one(&cx.db, "DELETE FROM kv WHERE key = ?1 AND updated_at > ?2 RETURNING value", a![key, now() - 2 * MIN]).await?;
+    db::run(&cx.db, "DELETE FROM kv WHERE key LIKE 'ho:%' AND updated_at < ?1", a![now() - 10 * MIN]).await?;
+    let Some(r) = row else { return Err(AppErr::Http(401, "로그인 이어가기 시간이 지났어요. 다시 로그인해 주세요.".into())) };
+    let u = db::one(&cx.db, "SELECT * FROM users WHERE id = ?1 AND status = 'active'", a![s(&r, "value")]).await?.ok_or_else(|| AppErr::Http(401, "다시 로그인해 주세요.".into()))?;
+    ok(json!({ "tokens": issue(cx, &u) }))
+}
+
 pub async fn hub_sso(cx: &Cx, form_t: Option<String>) -> R<Response> {
     let page = |msg: &str, status: u16| -> R<Response> {
         let esc = msg.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");

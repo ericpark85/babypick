@@ -43,12 +43,47 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
         Ok(c) => c,
         Err(e) => return Response::error(format!("binding error: {e}"), 500),
     };
+    // babypick.net is the address; www and the old workers.dev pages move there (the app moves itself, with
+    // the login, from app.js). A no-op while SITE_URL still names the host the request came to.
+    if let Ok(url) = req.url() {
+        if let Some(to) = canonical_redirect(&cx, &url, &req.method()) {
+            let mut r = Response::empty()?.with_status(301);
+            r.headers_mut().set("location", &to)?;
+            r.headers_mut().set("cache-control", "public, max-age=3600")?;
+            return Ok(r);
+        }
+        let p = url.path();
+        if !(p.starts_with("/api/") || p.starts_with("/sso/")) {
+            return cx.env.assets("ASSETS")?.fetch_request(req).await;
+        }
+    }
     let origin_ok = same_origin(&cx, &req);
     let res = match route(&cx, req, origin_ok).await {
         Ok(r) => r,
         Err(e) => err_response(e)?,
     };
     secure(res)
+}
+
+fn canonical_redirect(cx: &Cx, url: &worker::Url, method: &Method) -> Option<String> {
+    let site = cx.var("SITE_URL")?;
+    let canon = worker::Url::parse(&site).ok()?.host_str()?.to_string();
+    let host = url.host_str()?.to_string();
+    redirect_target(&canon, &host, url.path(), url.query(), matches!(method, Method::Get | Method::Head)).map(|pq| format!("https://{canon}{pq}"))
+}
+
+/// Path (and query) to send to the canonical host, or None to serve here.
+fn redirect_target(canon: &str, host: &str, path: &str, query: Option<&str>, get: bool) -> Option<String> {
+    if !get || host == canon || host == "localhost" || host.starts_with("127.") || canon.ends_with(".workers.dev") {
+        return None;
+    }
+    let pq = || format!("{path}{}", query.map(|q| format!("?{q}")).unwrap_or_default());
+    if host.strip_prefix("www.") == Some(canon) {
+        return Some(pq());
+    }
+    // other hosts (the old workers.dev address): public pages only; /app/ moves itself with the login
+    let public = path == "/" || path == "/index.html" || ["/guide", "/terms", "/privacy", "/report"].iter().any(|p| path == *p || path.starts_with(&format!("{p}/")));
+    public.then(pq)
 }
 
 /// Browsers send Origin on cross-site requests; reject state-changing ones (CSRF) unless the endpoint is signed otherwise.
@@ -113,6 +148,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
                 "market_categories": market::CATEGORIES,
                 "place_tags": local::TAGS,
                 "forward_domain": cx.var("MAIL_FORWARD_DOMAIN"),
+                "site": cx.var("SITE_URL"),
             }));
         }
         (Method::Post, ["sso", "hub"]) => {
@@ -160,6 +196,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
     // ---- auth without a session ---------------------------------------------------------------
     match (&method, p.as_slice()) {
         (Method::Post, ["api", "auth", "signup"]) => return auth::signup(cx, body(&mut req).await?).await,
+        (Method::Post, ["api", "auth", "handoff", "redeem"]) => return auth::handoff_redeem(cx, body(&mut req).await?).await,
         (Method::Post, ["api", "auth", "login"]) => return auth::login(cx, body(&mut req).await?).await,
         (Method::Post, ["api", "auth", "refresh"]) => return auth::refresh(cx, body(&mut req).await?).await,
         (Method::Get, ["api", "auth", "providers"]) => return auth::providers(cx).await,
@@ -184,6 +221,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Get, ["api", "ws"]) => hub::connect(cx, u, req).await,
         // me & family
         (Method::Get, ["api", "me"]) => auth::me(cx, u).await,
+        (Method::Post, ["api", "auth", "handoff"]) => auth::handoff(cx, u).await,
         // AI 베이비시터: 지금 할 일·정리·분석, 24시간 알림
         (Method::Get, ["api", "sitter"]) => sitter::get(cx, u, query(&req)).await,
         (Method::Patch, ["api", "sitter", "alerts"]) => sitter::set_alerts(cx, u, body(&mut req).await?).await,
@@ -341,5 +379,24 @@ async fn admin_route(cx: &Cx, u: &ctx::User, method: &Method, p: &[&str], b2: Va
             ok(json!({ "ok": true }))
         }
         _ => Err(not_found()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redirect_target as rt;
+    #[test]
+    fn canonical_host_redirects() {
+        let c = "babypick.net";
+        assert_eq!(rt(c, "www.babypick.net", "/app/", None, true), Some("/app/".into()));
+        assert_eq!(rt(c, "babypick.prototie-ent.workers.dev", "/", Some("a=1"), true), Some("/?a=1".into()));
+        assert_eq!(rt(c, "babypick.prototie-ent.workers.dev", "/guide/", None, true), Some("/guide/".into()));
+        assert_eq!(rt(c, "babypick.prototie-ent.workers.dev", "/app/", None, true), None); // the app moves itself
+        assert_eq!(rt(c, "babypick.prototie-ent.workers.dev", "/api/me", None, true), None);
+        assert_eq!(rt(c, "babypick.prototie-ent.workers.dev", "/", None, false), None); // POST stays
+        assert_eq!(rt(c, "babypick.net", "/", None, true), None);
+        assert_eq!(rt(c, "localhost", "/", None, true), None);
+        assert_eq!(rt("babypick.prototie-ent.workers.dev", "x.workers.dev", "/", None, true), None); // before the switch
+        assert_eq!(rt(c, "evil.babypick.net.example", "/guideline", None, true), None);
     }
 }

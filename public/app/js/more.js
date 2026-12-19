@@ -121,7 +121,7 @@ function inviteBox(reload) {
   return h('div', { class: 'card invite' }, h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '13.5px' } }, '누구를 초대할지 고르고 호칭을 적은 뒤 코드를 만들어 보내 주세요. 코드는 7일 동안, 한 사람만 쓸 수 있어요.'), seg([['PARENT', '부모'], ['HELPER', '도우미'], ['ADMIN', '공동 관리자']], 'PARENT', (v) => (st.role = v)), h('div', { style: { height: '10px' } }), field('호칭', label),
     h('button', { class: 'btn primary block', onclick: busy(async () => {
       const r = await api('/api/family/invites', { body: { role: st.role, label: label.value.trim() || null } });
-      const url = r.link?.startsWith('http') ? r.link : location.origin + (r.link || `/app/#join=${r.code}`);
+      const url = r.link?.startsWith('http') ? r.link : (S.config?.site || location.origin) + (r.link || `/app/#join=${r.code}`);
       const text = `[베이비픽] ${S.baby?.name || '우리 아기'} 육아 기록을 함께 봐요.\n초대 코드: ${r.code}\n${url}`;
       reload(); sheet('초대 코드', h('div', null, h('div', { class: 'notice sage', style: { marginBottom: '10px', textAlign: 'center' } }, h('div', { style: { fontSize: '24px', fontWeight: 800, letterSpacing: '.2em' } }, r.code), h('small', null, '7일 동안 쓸 수 있어요.')),
         h('div', { class: 'row', style: { marginBottom: '10px' } },

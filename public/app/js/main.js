@@ -15,7 +15,10 @@ function takeFragment() {
     history.replaceState(null, '', '/app/#credits');
   }
   const hs = location.hash.slice(1);
-  if (hs.startsWith('oauth=')) {
+  if (hs.startsWith('handoff=')) {
+    sessionStorage.setItem('bp_handoff', hs.slice(8));
+    history.replaceState(null, '', '/app/' + (decodeURIComponent(new URLSearchParams(location.search).get('to') || '') || '#today'));
+  } else if (hs.startsWith('oauth=')) {
     try {
       const raw = atob(hs.slice(6).replace(/-/g, '+').replace(/_/g, '/'));
       setTokens(JSON.parse(decodeURIComponent(escape(raw))));
@@ -48,6 +51,12 @@ function parseRoute() {
 async function boot() {
   takeFragment();
   try { S.config = await api('/api/config'); } catch { S.config = { providers: {} }; }
+  if (await moveToSite()) return;
+  const ho = sessionStorage.getItem('bp_handoff');
+  if (ho) {
+    sessionStorage.removeItem('bp_handoff');
+    try { const r = await api('/api/auth/handoff/redeem', { body: { code: ho } }); setTokens(r.tokens); } catch (e) { sessionStorage.setItem('bp_msg', e.message); }
+  }
   if (!S.tokens) return authScreen();
   try { await loadMe(); } catch (e) { if (e.status === 401) return authScreen(); return offlineScreen(e); }
   // a typed or linked code joins right away; an empty box only matters when this load came from a 초대 코드로 참여 link
@@ -56,6 +65,21 @@ async function boot() {
   if (pendingJoin === '') { sessionStorage.removeItem('bp_join'); pendingJoin = null; }
   if (!S.me.babies.length && !S.me.family_id) return onboarding();
   start();
+}
+
+/** On an old address (babypick.prototie-ent.workers.dev): open babypick.net instead, signed in. True when leaving. */
+async function moveToSite() {
+  let site;
+  try { site = new URL(S.config.site); } catch { return false; }
+  const h0 = location.hostname;
+  if (!site || site.host === location.host || h0 === 'localhost' || h0.startsWith('127.') || site.hostname.endsWith('.workers.dev')) return false;
+  const keep = location.hash && !location.hash.startsWith('#handoff') ? location.hash : '';
+  let to = `${site.origin}/app/${keep}`;
+  if (S.tokens) {
+    try { const r = await api('/api/auth/handoff', { body: {} }); to = `${site.origin}/app/?to=${encodeURIComponent(keep)}#handoff=${r.code}`; } catch { /* sign in again there */ }
+  }
+  location.replace(to);
+  return true;
 }
 
 export async function loadMe() {
@@ -118,10 +142,18 @@ function authScreen(mode = 'login') {
     h('p', { class: 'center', style: { marginTop: '16px' } }, mode === 'signup'
       ? h('button', { class: 'linkbtn', onclick: () => authScreen('login') }, '이미 계정이 있어요 · 로그인')
       : h('button', { class: 'linkbtn', onclick: () => authScreen('signup') }, '처음이에요 · 이메일로 가입')),
+    mode === 'login' ? h('p', { class: 'center', style: { margin: '6px 0 0', fontSize: '13.5px' } }, h('button', { class: 'linkbtn muted', onclick: forgotSheet }, '비밀번호가 기억나지 않아요')) : null,
     h('p', { class: 'center', style: { margin: '6px 0 0', fontSize: '13.5px' } },
       h('a', { href: '/guide/', class: 'muted' }, '사용 가이드 보기'), ' · ',
       h('a', { href: '/guide/babypick-guide.pdf', class: 'muted', download: '' }, 'PDF 내려받기')),
     footer()));
+}
+
+function forgotSheet() {
+  sheet('비밀번호 다시 정하기', h('div', null,
+    h('p', { style: { marginTop: 0 } }, '가입한 이메일 주소에서 아래 주소로 메일을 보내 주세요. 본인인지 확인한 뒤 새 비밀번호를 정할 수 있게 도와드려요. 보통 하루 안에 답장해요.'),
+    h('a', { class: 'btn primary block', href: 'mailto:prototie@prototie.net?subject=' + encodeURIComponent('[베이비픽] 비밀번호 다시 정하기') }, 'prototie@prototie.net 으로 메일 쓰기'),
+    h('p', { class: 'muted', style: { fontSize: '13px', marginBottom: 0 } }, '카카오·구글·Apple로 가입했다면 비밀번호 없이 그 버튼으로 로그인하면 돼요. 아기 기록은 그대로 남아 있어요.')));
 }
 
 export function footer() {
@@ -191,7 +223,7 @@ export function babyForm(initial = {}, onSave, opts = {}) {
   const drawKids = () => {
     clear(kidsWrap).append(...kids.slice(0, st.count).map((k, n) => {
       const sex = h('div', { class: 'field' }, h('span', { class: 'flabel' }, '성별 (또래 비교에 써요)'), seg([['F', '여아'], ['M', '남아'], ['', '선택 안 함']], k.gender, (v) => { k.gender = v; }));
-      const parts = [picturePicker(k.pic, k.src), field(st.count > 1 ? `${ORD[n]} 이름` : '아기 이름', k.name), sex,
+      const parts = [field(st.count > 1 ? `${ORD[n]} 이름` : '아기 이름', k.name), picturePicker(k.pic, k.src), sex,
         st.born === 'born' ? field('출생 체중 (g, 몰라도 돼요)', k.bw) : null, field('알레르기 (있다면)', k.al)];
       return st.count > 1 ? h('div', { class: 'card kid-card' }, h('div', { class: 'over', style: { marginBottom: '10px' } }, `${ORD[n]} 아기`), ...parts) : h('div', null, ...parts);
     }));
