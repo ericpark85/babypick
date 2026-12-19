@@ -413,7 +413,7 @@ pub async fn delete_me(cx: &Cx, u: &User, body: Value) -> R<Response> {
     ];
     for f in solo {
         let fid = s(&f, "family_id");
-        for t in ["care_logs", "schedules", "chat_sessions", "reports", "supplies", "babies"] {
+        for t in ["care_logs", "schedules", "chat_sessions", "reports", "supplies", "voice_clips", "babies"] {
             st.push(db::stmt(&cx.db, &format!("DELETE FROM {t} WHERE family_id = ?1"), a![fid.clone()])?);
         }
         st.push(db::stmt(&cx.db, "DELETE FROM media WHERE scope = ?1", a![format!("family:{fid}")])?);

@@ -414,6 +414,7 @@ const views = {
   market: () => import('./market.js').then((m) => m.market),
   notifications: () => import('./more.js').then((m) => m.notifications),
   more: () => import('./more.js').then((m) => m.more),
+  voice: () => import('./voice.js').then((m) => m.voice),
 };
 
 let cleanup = null, renderSeq = 0;

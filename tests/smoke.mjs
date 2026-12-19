@@ -179,6 +179,22 @@ r = await api('POST', '/api/push/pending', { endpoint: EP, auth: 'smoke-auth' })
 r = await api('DELETE', '/api/push/subscribe', { endpoint: EP }, A); check('push unsubscribe', r.s === 200, r.j);
 r = await api('POST', '/api/push/pending', { endpoint: EP, auth: 'smoke-auth' }); check('push pending after unsubscribe', r.s === 404, r.j);
 
+console.log('voice');
+{
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.from([36, 8, 0, 0]), Buffer.from('WAVEfmt '), Buffer.from([16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0]), Buffer.from('data'), Buffer.from([0, 8, 0, 0]), Buffer.alloc(2048)]).toString('base64');
+  r = await api('POST', '/api/media', { data: wav, mime: 'audio/wav', kind: 'audio' }, A); const AUD = r.j.id;
+  r = await api('POST', '/api/voice/clips', { baby_id: BABY, audio_id: AUD, text: '엄마 사랑해', duration_ms: 1200 }, A); check('voice: save clip with name', r.s === 200 && r.j.clip?.text === '엄마 사랑해' && r.j.clip.url, r.j);
+  const VC = r.j.clip?.id;
+  r = await api('POST', '/api/voice/clips', { baby_id: BABY, audio_id: PHOTO }, A); check('voice: photo is not a voice', r.s === 400, r.j);
+  r = await api('POST', '/api/voice/say', { baby_id: BABY, text: '엄마 사랑해 까까' }, A); check('voice: say finds clip and reports missing', r.s === 200 && r.j.parts[0]?.clip?.id === VC && r.j.missing.join() === '까까', r.j);
+  r = await api('GET', '/api/voice/clips?baby_id=' + BABY, undefined, B); check('voice: family member sees clips', r.s === 200 && r.j.clips.length === 1, r.j);
+  r = await api('GET', '/api/voice/clips?baby_id=' + BABY, undefined, C); check('voice: other family blocked', r.s >= 400 && r.s < 500 && !r.j.clips, r.j);
+  r = await api('DELETE', '/api/voice/clips/' + VC, undefined, C); check('voice: other family cannot delete', r.s >= 400 && r.s < 500, r.j);
+  r = await api('PATCH', '/api/voice/clips/' + VC, { text: '사랑해' }, A); check('voice: rename', r.s === 200 && r.j.clip.text === '사랑해', r.j);
+  r = await api('DELETE', '/api/voice/clips/' + VC, undefined, A); check('voice: delete', r.s === 200, r.j);
+  r = await api('POST', '/api/voice/say', { baby_id: BABY, text: '사랑해' }, A); check('voice: deleted clip not used', r.s === 200 && r.j.missing.join() === '사랑해', r.j);
+}
+
 console.log('revoke & admin');
 if (helperMember) { r = await api('PATCH', '/api/family/members/' + (helperMember.user_id || helperMember.id), { action: 'revoke' }, A); check('revoke helper', r.s === 200, r.j); }
 r = await api('GET', '/api/care?baby_id=' + BABY, undefined, H); check('revoked helper loses access', r.s >= 400, r.j);

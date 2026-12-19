@@ -27,6 +27,7 @@ mod report;
 mod scan;
 mod sitter;
 mod util;
+mod voice;
 
 pub use hub::Hub;
 
@@ -227,6 +228,11 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Get, ["api", "chat", "sessions", id]) => chat::messages(cx, u, id).await,
         (Method::Delete, ["api", "chat", "sessions", id]) => chat::delete_session(cx, u, id).await,
         (Method::Post, ["api", "voice", "tts"]) => chat::tts(cx, u, body(&mut req).await?).await,
+        (Method::Get, ["api", "voice", "clips"]) => voice::list(cx, u, q).await,
+        (Method::Post, ["api", "voice", "clips"]) => voice::create(cx, u, body(&mut req).await?).await,
+        (Method::Patch, ["api", "voice", "clips", id]) => voice::update(cx, u, id, body(&mut req).await?).await,
+        (Method::Delete, ["api", "voice", "clips", id]) => voice::delete(cx, u, id).await,
+        (Method::Post, ["api", "voice", "say"]) => voice::say(cx, u, body(&mut req).await?).await,
         // reports
         (Method::Get, ["api", "reports"]) => report::list(cx, u).await,
         (Method::Post, ["api", "reports"]) => report::create(cx, u, body(&mut req).await?).await,

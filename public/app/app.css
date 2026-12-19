@@ -604,3 +604,12 @@ body.sitter-on main.view { padding-bottom: 0; }
 .invite-card p { font-size: 13.5px; margin: 4px 0 12px; }
 .invite-card .row { gap: 8px; }
 .invite-card .row > * { flex: 1; justify-content: center; text-align: center; }
+
+/* 아이 목소리 */
+.voice-say { margin-top: 10px; }
+.voice-say .chip.on { outline: 2px solid var(--brand); outline-offset: 1px; }
+.voice-li { gap: 8px; }
+.voice-li .x { min-width: 0; }
+.voice-li .x b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-rec { min-height: 52px; }
+.voice-rec.rec { background: var(--red, #d9534f); border-color: transparent; }

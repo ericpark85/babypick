@@ -136,6 +136,7 @@ function moreSheet(reload, redraw) {
     item(['grow', 'ruler'], '키·몸무게', '성장 그래프에 함께 그려져요', () => growthSheet(reload)),
     item(['grow', 'bath'], '목욕', '지금 시간으로 바로 기록해요', async () => { const r = await saveLog({ category: 'BATH', value: {} }); undoToast('목욕 기록했어요', r.log?.id, reload); reload(); }),
     item(['grow', 'note'], '메모', '아기에 대해 적어 두기', () => noteSheet(reload)),
+    item(['grow', 'mic'], '아이 목소리', '녹음해 두고 글자로 골라 들려주기', () => { location.hash = '#voice'; }),
     item(['health', 'doctor'], '건강 기록', '병원 진료·증상 메모·진료용 요약', () => healthSheet(reload).catch(fail))); });
 }
 

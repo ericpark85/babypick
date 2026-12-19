@@ -397,6 +397,7 @@ const I = {
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 16l-5-5-8.5 8.5"/>',
   send: '<path d="M4 12 20 4l-6 16-2.5-6.5z"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="1.5"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   back: '<path d="M15 5 8 12l7 7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   speaker: '<path d="M5 9h3l5-4v14l-5-4H5z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
