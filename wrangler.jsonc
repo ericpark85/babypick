@@ -19,7 +19,11 @@
   "vars": {
     "SITE_URL": "https://babypick.prototie-ent.workers.dev",
     "ADMIN_EMAILS": "shpark@prototie.net,prototie@prototie.net,biz@prototie.net",
-    "AI_DAILY_CALLS": "600"
+    "AI_DAILY_CALLS": "600",
+    // PortOne V2 (same store/channel as the other Prototie services). The API secret is a Worker secret:
+    // npx wrangler secret put PORTONE_API_SECRET. Payments stay off until all three exist.
+    "PORTONE_STORE_ID": "store-14df0fbc-ec04-43f1-a6db-b441cb2bf500",
+    "PORTONE_CHANNEL_KEY": "channel-key-dbb7c2e6-fc28-42f4-b40c-f01bff4185d5"
   },
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],

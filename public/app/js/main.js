@@ -1,5 +1,5 @@
 // Boot, auth/onboarding screens, app shell and hash router.
-import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile, bebeSvg } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile, bebeSvg, confirmSheet, closeSocket } from './core.js';
 
 const app = document.getElementById('app');
 let route = { name: '', parts: [], q: new URLSearchParams() };
@@ -8,6 +8,12 @@ let pendingJoin = null;
 // ---- fragments handed over by redirects --------------------------------------------------------
 let joinLink = false;
 function takeFragment() {
+  // back from the PortOne payment page (mobile): ?credit_pay=1&paymentId=…[&code=…&message=…]
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('credit_pay') && qs.get('paymentId')) {
+    sessionStorage.setItem('bp_pay', JSON.stringify({ id: qs.get('paymentId'), code: qs.get('code'), message: qs.get('message') }));
+    history.replaceState(null, '', '/app/#credits');
+  }
   const hs = location.hash.slice(1);
   if (hs.startsWith('oauth=')) {
     try {
@@ -318,6 +324,38 @@ export function joinScreen(code, opts = {}) {
   if (opts.auto && code) go.click();
 }
 
+// ---- back button after login ------------------------------------------------------------------
+// The page the app was opened on gets a marker entry (bpRoot) with one more entry on top. Back inside the app
+// walks through the app's own pages as usual; reaching the marker means the next step would leave the app
+// (to the pre-login home), so ask first: 로그아웃하고 나갈까요? Staying re-arms the guard.
+let guardArmed = false;
+function armBackGuard() {
+  if (guardArmed) return;
+  guardArmed = true;
+  // after a reload in the same tab the marker is still further back in history: don't add a second one
+  if (!sessionStorage.getItem('bp_guard') || history.state?.bpRoot) {
+    history.replaceState({ ...(history.state || {}), bpRoot: 1 }, '');
+    history.pushState({ bpApp: 1 }, '');
+    sessionStorage.setItem('bp_guard', '1');
+  }
+  let asking = false;
+  window.addEventListener('popstate', async () => {
+    if (!history.state?.bpRoot || history.state.bpSheet || asking || !S.tokens) return;
+    asking = true;
+    history.pushState({ bpApp: 1 }, ''); // stay on this page while asking
+    const yes = await confirmSheet('로그아웃', '로그아웃하고 첫 화면으로 나갈까요?', '로그아웃', true);
+    asking = false;
+    if (!yes) return;
+    setTokens(null); S.me = null; S.baby = null; closeSocket();
+    sessionStorage.removeItem('bp_guard');
+    // the sheet pops its own entry first; then step back past the marker to the page before the app
+    setTimeout(() => {
+      history.go(-2);
+      setTimeout(() => location.replace('/'), 700); // opened straight into the app: nothing before it
+    }, 120);
+  });
+}
+
 // ---- shell --------------------------------------------------------------------------------------
 let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
 // 물어보기 moved to the AI베베 floating button; its tab became 육아정보 (식단·접종·소아과 in one place)
@@ -325,6 +363,7 @@ const TABS = [['today', '홈', 'today'], ['info', '육아정보', 'book'], ['cal
 
 function start() {
   const said = sessionStorage.getItem('bp_toast'); if (said) { sessionStorage.removeItem('bp_toast'); setTimeout(() => toast(said), 300); }
+  armBackGuard();
   buildShell();
   openSocket();
   flushQueue();
@@ -416,6 +455,7 @@ const views = {
   more: () => import('./more.js').then((m) => m.more),
   voice: () => import('./voice.js').then((m) => m.voice),
   studio: () => import('./studio.js').then((m) => m.studio),
+  credits: () => import('./credits.js').then((m) => m.credits),
 };
 
 let cleanup = null, renderSeq = 0;

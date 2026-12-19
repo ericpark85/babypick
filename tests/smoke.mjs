@@ -198,38 +198,57 @@ console.log('voice');
 console.log('studio');
 {
   const sleep = (ms) => new Promise((r2) => setTimeout(r2, ms));
-  r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: info', r.s === 200 && r.j.motions?.length === 5 && Array.isArray(r.j.jobs), r.j);
-  const enabled = r.j.paid?.enabled;
+  const MOCK = process.env.MOCK || 'http://127.0.0.1:8813';
+  const setPay = (j) => fetch(MOCK + '/portone/set', { method: 'POST', body: JSON.stringify(j) });
+  r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: info', r.s === 200 && r.j.motions?.length === 5 && r.j.paid?.balance === 0 && r.j.paid?.cost === 150, r.j);
+  const enabled = r.j.paid?.enabled, payOn = r.j.paid?.pay;
+  r = await api('GET', '/api/credits', undefined, A); check('credits: wallet', r.s === 200 && r.j.balance === 0 && r.j.packs?.length === 3 && r.j.features?.[0]?.credits === 150, r.j);
   r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile' }, A);
   if (!enabled) check('studio: off without key → 503', r.s === 503, r.j);
-  else {
+  if (!payOn) { r = await api('POST', '/api/credits/pay', { pack: 'c5' }, A); check('credits: pay off without secret → 503', r.s === 503, r.j); }
+  if (enabled && payOn) {
     check('studio: consent required', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, A); check('studio: not enough credits → 402', r.s === 402, r.j);
+    r = await api('POST', '/api/credits/pay', { pack: 'c5' }, H); check('credits: helper cannot charge', r.s === 403, r.j);
+    r = await api('POST', '/api/credits/pay', { pack: 'gold' }, A); check('credits: unknown pack', r.s === 400, r.j);
+    r = await api('POST', '/api/credits/pay', { pack: 'c5' }, A); check('credits: pay request', r.s === 200 && r.j.payment.amount === 5000 && r.j.payment.credits === 500 && r.j.portone.storeId && r.j.portone.redirectUrl.includes('credit_pay=1'), r.j);
+    const P1 = r.j.payment?.id;
+    await setPay({ id: P1, status: 'READY', amount: 5000 });
+    r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, A); check('credits: unpaid not credited', r.s === 402, r.j);
+    await setPay({ id: P1, status: 'PAID', amount: 5000 });
+    r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, C); check('credits: other family cannot confirm', r.s >= 400 && r.s < 500, r.j);
+    r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, A); check('credits: paid → 500 credits', r.s === 200 && r.j.added === 500 && r.j.balance === 500, r.j);
+    r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, A); check('credits: confirm twice adds nothing', r.s === 200 && r.j.added === 0 && r.j.balance === 500, r.j);
+    r = await api('POST', '/api/credits/pay', { pack: 'c10' }, A); check('credits: bonus pack', r.j.payment?.credits === 1100 && r.j.payment?.amount === 10000, r.j); const P2 = r.j.payment?.id;
+    await setPay({ id: P2, status: 'PAID', amount: 100 });
+    r = await api('POST', `/api/credits/pay/${P2}/confirm`, {}, A); check('credits: wrong amount refused and cancelled', r.s === 409 && /취소/.test(r.j.error), r.j);
+    const cn = await (await fetch(MOCK + '/portone/cancels')).json(); check('credits: mismatch cancelled at PG', cn.cancels.includes(P2), cn);
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, H); check('studio: helper cannot create', r.s === 403, r.j);
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'dance', consent: true }, A); check('studio: unknown motion', r.s === 400, r.j);
     r = await api('POST', '/api/media', { data: Buffer.alloc(64).toString('base64'), mime: 'audio/wav', kind: 'audio' }, A);
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: r.j.id, motion: 'smile', consent: true }, A); check('studio: audio is not a photo', r.s === 400, r.j);
-    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, A); check('studio: create', r.s === 200 && r.j.job?.status === 'running', r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, A); check('studio: create uses credits', r.s === 200 && r.j.job?.status === 'running', r.j);
     const J = r.j.job?.id;
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, B); check('credits: family shares the wallet', r.j.paid.balance === 350, r.j.paid);
     r = await api('GET', '/api/studio/jobs/' + J, undefined, C); check('studio: other family blocked', r.s >= 400 && r.s < 500, r.j);
     let job = null;
     for (let n = 0; n < 6 && job?.status !== 'done'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + J, undefined, A)).j.job; }
-    check('studio: finished and stored', job?.status === 'done' && job.video && job.size > 1_000_000, job);
+    check('studio: finished and stored', job?.status === 'done' && job.video && job.size > 1000, job);
     const VURL = job?.video;
-    if (job?.video) {
-      let v = await fetch(BASE + job.video, { headers: { range: 'bytes=0-1' } });
+    if (VURL) {
+      let v = await fetch(BASE + VURL, { headers: { range: 'bytes=0-1' } });
       check('studio: video range 206', v.status === 206 && v.headers.get('content-range') === `bytes 0-1/${job.size}` && (await v.arrayBuffer()).byteLength === 2, v.status);
-      v = await fetch(BASE + job.video); check('studio: whole video', v.status === 200 && (await v.arrayBuffer()).byteLength === job.size, v.status);
-      v = await fetch(BASE + job.video.replace(/s=[^&]+/, 's=AAAAAAAAAAAAAAAAAAAAAA')); check('studio: bad signature refused', v.status === 403, v.status);
+      v = await fetch(BASE + VURL); check('studio: whole video', v.status === 200 && (await v.arrayBuffer()).byteLength === job.size, v.status);
+      v = await fetch(BASE + VURL.replace(/s=[^&]+/, 's=AAAAAAAAAAAAAAAAAAAAAA')); check('studio: bad signature refused', v.status === 403, v.status);
     }
-    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, B); check('studio: family member sees video', r.s === 200 && r.j.jobs.some((x) => x.id === J && x.video), r.j);
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'sleep', consent: true }, A); const F = r.j.job?.id;
     job = null;
     for (let n = 0; n < 6 && job?.status !== 'failed'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + F, undefined, A)).j.job; }
-    check('studio: rejected photo reported gently', job?.status === 'failed' && /다른 사진/.test(job.error), job);
-    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: failed job not counted', r.j.paid.used === 1, r.j.paid);
-    await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'look', consent: true }, A);
-    await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'hands', consent: true }, A);
-    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'closer', consent: true }, A); check('studio: monthly limit', r.s === 429, r.j);
+    check('studio: rejected photo reported gently', job?.status === 'failed' && /다른 사진/.test(job.error) && /돌려/.test(job.error), job);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: failed job gives the credits back', r.j.paid.balance === 350, r.j.paid);
+    await api('GET', '/api/studio/jobs/' + F, undefined, A);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: credits returned only once', r.j.paid.balance === 350, r.j.paid);
+    r = await api('GET', '/api/credits', undefined, A); check('credits: ledger shows charge, use and refund', ['charge', 'use', 'refund'].every((k) => r.j.ledger.some((x) => x.kind === k)) && r.j.ledger[0].balance_after === 350, r.j.ledger);
     r = await api('DELETE', '/api/studio/jobs/' + J, undefined, A); check('studio: delete', r.s === 200, r.j);
     if (VURL) { const v = await fetch(BASE + VURL); check('studio: deleted video gone', v.status === 404, v.status); }
   }

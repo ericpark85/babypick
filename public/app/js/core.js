@@ -16,6 +16,7 @@ function save(k, v) { if (v === null || v === undefined) localStorage.removeItem
 export function setTokens(t) { S.tokens = t; save('bp_tokens', t); }
 export function logout(msg) {
   setTokens(null); S.me = null; S.baby = null; closeSocket();
+  sessionStorage.removeItem('bp_guard');
   if (msg) sessionStorage.setItem('bp_msg', msg);
   location.hash = '';
   location.reload();

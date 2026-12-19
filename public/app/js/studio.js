@@ -5,6 +5,7 @@
 //    only with a parent's consent each time. Finished videos can be dropped into a 추억 영상 too.
 import { S, api, h, clear, toast, fail, busy, uploadImage, icon, kstDate, ago, confirmSheet } from './core.js';
 import { needBaby } from './main.js';
+import { homeBar } from './today.js';
 
 const W = 720, H = 1280, FPS = 30;
 const PHOTO_S = 3.2, FADE_S = 0.6, END_S = 1.6, MAX_ITEMS = 10;
@@ -81,8 +82,10 @@ function drawSource(g, src, sw, sh, k, n) {
 }
 
 /** Make the video. items: [{bmp}|{video,url}, caption]. voice: decoded AudioBuffers to lay over it. */
-async function render({ items, title, voice, ac, onProgress, signal }) {
-  const c = h('canvas', { width: W, height: H });
+async function render({ items, title, voice, ac, onProgress, signal, live, withAudio = true }) {
+  // the canvas is shown while recording: iOS Safari only captures frames from a canvas that is on the page
+  const c = h('canvas', { width: W, height: H, class: 'studio-live' });
+  clear(live).append(c);
   const g = c.getContext('2d');
   const segs = items.map((it) => ({ ...it, dur: it.video ? Math.min(it.video.duration || 5, 8) : PHOTO_S }));
   let total = segs.reduce((a, s) => a + s.dur, 0) + END_S;
@@ -91,9 +94,17 @@ async function render({ items, title, voice, ac, onProgress, signal }) {
   if (voiceStart + voiceLen + 0.5 > total) { const extra = voiceStart + voiceLen + 0.5 - total; segs[segs.length - 1].dur += extra; total += extra; }
   const starts = []; segs.reduce((t, s) => { starts.push(t); return t + s.dur; }, 0);
 
-  const dest = ac.createMediaStreamDestination();
   const stream = c.captureStream(FPS);
-  dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+  const vtrack = stream.getVideoTracks()[0];
+  let dest = null;
+  if (withAudio && voice.length) {
+    await ac.resume?.();
+    dest = ac.createMediaStreamDestination();
+    // a silent tone keeps audio samples flowing between clips (Safari's recorder stalls the video without them)
+    const keep = ac.createOscillator(); const mute = ac.createGain(); mute.gain.value = 0.0001;
+    keep.connect(mute).connect(dest); keep.start();
+    dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+  }
   const mime = pickMime();
   const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2_500_000 });
   const chunks = [];
@@ -127,30 +138,51 @@ async function render({ items, title, voice, ac, onProgress, signal }) {
   };
 
   frame(0);
-  rec.start(500);
-  const t0 = ac.currentTime + 0.05;
-  let at = t0 + voiceStart;
-  for (const b of voice) { const s = ac.createBufferSource(); s.buffer = b; s.connect(dest); s.start(at); at += b.duration + gap; }
+  // no timeslice: one file at the end (iOS Safari's fragmented chunks played back only the first second)
+  rec.start();
+  if (dest) {
+    let at = ac.currentTime + 0.05 + voiceStart;
+    for (const b of voice) { const s = ac.createBufferSource(); s.buffer = b; s.connect(dest); s.start(at); at += b.duration + gap; }
+  }
   const wall0 = performance.now();
-  let playing = -1;
+  let playing = -1, hidden = false;
   await new Promise((res) => {
     const step = () => {
       if (signal.aborted) return res();
+      if (document.hidden) { hidden = true; return res(); }
       const t = (performance.now() - wall0) / 1000;
       const ix = starts.findLastIndex((s0) => t >= s0);
       if (ix !== playing) { playing = ix; const v = segs[ix]?.video; if (v) { v.currentTime = 0; v.play().catch(() => {}); } }
       frame(Math.min(t, total));
+      vtrack.requestFrame?.();
       onProgress(Math.min(1, t / total));
       if (t >= total) return res();
-      requestAnimationFrame(step);
+      setTimeout(step, 1000 / FPS); // a timer, not requestAnimationFrame: rAF stops whenever the page isn't painted
     };
-    requestAnimationFrame(step);
+    step();
   });
   rec.stop(); await done;
+  stream.getTracks().forEach((tr) => tr.stop());
+  if (hidden) throw new Error('화면이 꺼지거나 다른 앱으로 넘어가서 멈췄어요. 만드는 동안 이 화면을 켜 두세요.');
   segs.forEach((s) => s.video?.pause());
   if (signal.aborted) return null;
   const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
-  return new Blob(chunks, { type });
+  return { blob: new Blob(chunks, { type }), total };
+}
+
+/** How long the recorded file really plays (webm from some recorders reports Infinity until seeked). */
+async function playLength(blob) {
+  const v = h('video', { muted: true, playsinline: true, preload: 'metadata' });
+  const url = URL.createObjectURL(blob);
+  try {
+    v.src = url;
+    await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = rej; setTimeout(res, 4000); });
+    if (v.duration === Infinity || Number.isNaN(v.duration)) {
+      v.currentTime = 1e6;
+      await new Promise((res) => { v.ontimeupdate = res; setTimeout(res, 3000); });
+    }
+    return Number.isFinite(v.duration) ? v.duration : 0;
+  } catch { return 0; } finally { URL.revokeObjectURL(url); }
 }
 
 export async function studio(el) {
@@ -165,6 +197,7 @@ export async function studio(el) {
   const sayIn = h('input', { type: 'text', maxlength: 100, placeholder: '예: 엄마 사랑해 (비우면 목소리 없이)', 'aria-label': '아이 목소리로 넣을 말' });
   const sayNote = h('div');
   const prog = h('div', { class: 'studio-prog', hidden: true }, h('i'));
+  const live = h('div', { class: 'studio-live-box' });
   const out = h('div');
 
   function drawGrid() {
@@ -214,10 +247,19 @@ export async function studio(el) {
       const voice = await voiceBuffers(ac);
       const items = [];
       for (const it of st.items) items.push(it.url ? { video: await videoEl(it.url), caption: it.caption } : it);
-      const blob = await render({ items, title: titleIn.value.trim(), voice, ac, signal: st.abort.signal, onProgress: (p) => { prog.firstChild.style.width = `${Math.round(p * 100)}%`; } });
-      if (!blob) { clear(out); toast('만들기를 멈췄어요.'); return; }
-      showResult(blob);
-    } catch (err) { clear(out); fail(err); } finally {
+      const opts = { items, title: titleIn.value.trim(), voice, ac, live, signal: st.abort.signal, onProgress: (p) => { prog.firstChild.style.width = `${Math.round(p * 100)}%`; } };
+      let made = await render(opts);
+      if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
+      // some phones record only the first moment: check the real length, and try once more without sound
+      if ((await playLength(made.blob)) < made.total * 0.6 && voice.length) {
+        clear(out).append(h('p', { class: 'muted', style: { fontSize: '13px' } }, '한 번 더 만들고 있어요. 이 휴대폰에서는 목소리 없이 만들어요.'));
+        made = await render({ ...opts, withAudio: false });
+        if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
+      }
+      clear(live);
+      if ((await playLength(made.blob)) < made.total * 0.6) throw new Error('이 휴대폰 브라우저에서는 영상이 제대로 만들어지지 않았어요. 크롬이나 사파리를 최신 버전으로 업데이트한 뒤 다시 해 주세요.');
+      showResult(made.blob);
+    } catch (err) { clear(out); clear(live); fail(err); } finally {
       st.abort = null; ac.close?.(); prog.hidden = true; clear(btn).append(icon('play'), ' 영상 만들기');
     }
   } }, icon('play'), ' 영상 만들기');
@@ -237,14 +279,15 @@ export async function studio(el) {
   }
 
   const freeView = () => h('div', null,
-    h('p', { class: 'muted', style: { margin: '0 0 12px' } }, `사진을 고르고 한 줄 글귀와 ${b.name} 목소리를 넣으면 세로 영상으로 만들어 줘요. 사진은 휴대폰 밖으로 나가지 않아요.`),
+    h('div', { class: 'studio-plan' }, h('span', { class: 'chip sage' }, '무료'), h('b', null, '추억 영상'),
+      h('p', null, `사진 여러 장에 글귀와 ${b.name} 목소리를 넣어 세로 영상으로 만들어요. 몇 번을 만들어도 무료이고, 사진은 휴대폰 밖으로 나가지 않아요.`)),
     grid,
     h('div', { class: 'card', style: { marginTop: '12px' } },
       h('label', { class: 'field' }, h('span', null, '영상 제목'), titleIn),
       h('label', { class: 'field' }, h('span', null, `${b.name} 목소리로 넣을 말`), sayIn,
         h('small', { class: 'muted' }, h('a', { href: '#voice' }, '아이 목소리'), '에 녹음해 둔 말만 넣을 수 있어요.')),
       sayNote),
-    h('div', { style: { marginTop: '12px' } }, makeBtn, prog),
+    h('div', { style: { marginTop: '12px' } }, makeBtn, prog, live),
     out);
 
   // ---- 움직이는 사진 (paid engine, monthly allowance) --------------------------------------------
@@ -281,7 +324,7 @@ export async function studio(el) {
         if (r.job.status !== 'running') {
           Object.assign(j, r.job); drawJobs();
           if (j.status === 'done') toast('움직이는 사진이 완성됐어요.');
-          else { st.info.paid.used = Math.max(0, st.info.paid.used - 1); drawPaid(); }
+          else { st.info.paid.balance += st.info.paid.cost; drawPaid(); }
         }
       } catch { /* try again next tick */ }
     }
@@ -289,22 +332,23 @@ export async function studio(el) {
 
   function drawPaid() {
     const p = st.info.paid;
-    if (!p.enabled) {
-      clear(paidBox).append(h('div', { class: 'card' }, h('b', null, '준비 중이에요'),
-        h('p', { class: 'muted', style: { margin: '6px 0 0' } }, `사진 속 ${ga(b.name)} 방긋 웃거나 손을 꼼지락거리는 5초 영상을 만들어 주는 기능이에요. 곧 열어요.`)));
-      return;
-    }
-    if (p.helper) { clear(paidBox).append(h('div', { class: 'card muted' }, '움직이는 사진은 가족(보호자)만 만들 수 있어요. 만든 영상은 아래에서 볼 수 있어요.')); return; }
-    const left = Math.max(0, p.limit - p.used);
+    const head = h('div', { class: 'studio-plan' }, h('span', { class: 'chip brand' }, '유료'), h('b', null, '움직이는 사진'),
+      h('p', null, `${b.name} 사진 한 장이 방긋 웃거나 손을 꼼지락거리는 5초 영상이 돼요. 영상 1개에 ${p.cost ?? 150} 크레딧을 써요. 만들지 못하면 크레딧은 돌려드려요.`));
+    if (!p.enabled) { clear(paidBox).append(head, h('div', { class: 'card' }, h('b', null, '준비 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, '곧 열어요.'))); return; }
+    if (p.helper) { clear(paidBox).append(head, h('div', { class: 'card muted' }, '움직이는 사진은 가족(보호자)만 만들 수 있어요. 만든 영상은 아래에서 볼 수 있어요.')); return; }
+    const has = p.balance >= p.cost;
+    const wallet = h('div', { class: 'card row between' },
+      h('div', null, h('b', null, '우리 가족 크레딧'), h('div', { class: 'credit-bal' }, p.balance.toLocaleString('ko-KR'))),
+      h('a', { class: 'btn' + (has ? '' : ' primary'), href: '#credits' }, p.pay ? '충전하기' : '크레딧 보기'));
     const prev = h('div', { class: 'studio-pick' }, photo ? h('img', { src: photo.thumb, alt: '고른 사진' }) : h('span', { class: 'muted' }, '사진을 골라 주세요'));
     const consent = h('input', { type: 'checkbox', id: 'studio-consent', onchange: (e) => { agreed = e.target.checked; } });
     consent.checked = agreed;
     const motions = h('div', { class: 'row wrap', style: { gap: '6px' } }, ...st.info.motions.map((m) => h('button', {
       type: 'button', class: 'chip' + (m.key === motionKey ? ' brand' : ''), 'aria-pressed': String(m.key === motionKey),
       onclick: () => { motionKey = m.key; drawPaid(); } }, m.label)));
-    clear(paidBox).append(h('div', { class: 'card' },
-      h('div', { class: 'row between' }, h('b', null, '사진 한 장을 움직이는 영상으로'), h('span', { class: 'chip' + (left ? ' sage' : '') }, `이번 달 ${left}/${p.limit}개 남음`)),
-      h('p', { class: 'muted', style: { fontSize: '13px', margin: '6px 0 10px' } }, `얼굴이 잘 보이는 ${b.name} 사진 한 장을 고르면 5초짜리 영상을 만들어요. 소리 없이 만들어지고, 1~3분 걸려요.`),
+    clear(paidBox).append(head, wallet, h('div', { class: 'card', style: { marginTop: '12px' } },
+      h('b', null, '영상 만들기'),
+      h('p', { class: 'muted', style: { fontSize: '13px', margin: '6px 0 10px' } }, `얼굴이 잘 보이는 ${b.name} 사진 한 장을 골라 주세요. 소리 없이 만들어지고, 1~3분 걸려요.`),
       prev,
       h('button', { class: 'btn block', style: { marginTop: '8px' }, onclick: busy(async () => {
         const [f] = await pickMany(); if (!f) return;
@@ -314,13 +358,14 @@ export async function studio(el) {
       h('div', { style: { margin: '12px 0 6px' } }, h('b', { style: { fontSize: '14px' } }, '어떻게 움직일까요')), motions,
       h('label', { class: 'studio-consent', for: 'studio-consent' }, consent,
         h('span', null, '영상을 만들기 위해 이 사진을 외부 영상 서비스(BytePlus Seedance, 싱가포르)로 보내는 데 보호자로서 동의해요. 만든 영상에는 AI로 만든 영상이라는 표시가 들어가요.')),
-      h('button', { class: 'btn primary block', disabled: !left, onclick: busy(async () => {
+      h('button', { class: 'btn primary block', onclick: busy(async () => {
+        if (!has) throw new Error(`크레딧이 부족해요. 영상 1개에 ${p.cost} 크레딧이 필요해요.`);
         if (!photo) throw new Error('사진을 먼저 골라 주세요.');
         if (!consent.checked) throw new Error('사진을 보내는 데 동의해 주세요.');
         const r = await api('/api/studio/jobs', { body: { baby_id: b.id, photo_id: photo.id, motion: motionKey, consent: true } });
-        st.info.jobs.unshift(r.job); p.used += 1; photo = null; agreed = false; drawPaid(); drawJobs();
+        st.info.jobs.unshift(r.job); p.balance -= p.cost; photo = null; agreed = false; drawPaid(); drawJobs();
         toast('만들기 시작했어요. 이 화면을 떠나도 계속 만들어요.');
-      }) }, left ? '영상 만들기' : '이번 달은 모두 만들었어요')));
+      }) }, has ? `${p.cost} 크레딧으로 영상 만들기` : '크레딧을 충전해 주세요')));
   }
 
   const paidView = () => h('div', null, paidBox, h('div', { class: 'sec-h' }, h('h3', null, '만든 영상')), jobsBox,
@@ -329,11 +374,11 @@ export async function studio(el) {
   const tabs = h('div', { class: 'seg', role: 'tablist' });
   function setTab(t) {
     st.tab = t;
-    clear(tabs).append(...[['free', '추억 영상'], ['paid', '움직이는 사진']].map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), class: k === t ? 'on' : '', onclick: () => setTab(k) }, l)));
+    clear(tabs).append(...[['free', '무료 · 추억 영상'], ['paid', '유료 · 움직이는 사진']].map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), class: k === t ? 'on' : '', onclick: () => setTab(k) }, l)));
     clear(body).append(t === 'free' ? freeView() : paidView());
   }
 
-  el.append(h('a', { class: 'btn small', href: '#today' }, '← 홈'),
+  el.append(homeBar('studio'),
     h('h3', { style: { margin: '12px 0 4px' } }, 'AI베베 스튜디오'),
     h('p', { class: 'muted', style: { margin: '0 0 12px' } }, `${b.name} 사진과 목소리로 영상을 만들어요.`),
     tabs, h('div', { style: { marginTop: '12px' } }, body));

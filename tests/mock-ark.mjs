@@ -7,12 +7,27 @@ import fs from 'node:fs';
 const port = Number(process.argv[2] || 8813);
 const file = process.argv[3];
 const tasks = new Map();
+const pays = new Map();
+const cancels = [];
 http.createServer((req, res) => {
   const send = (code, obj, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(typeof obj === 'string' || Buffer.isBuffer(obj) ? obj : JSON.stringify(obj)); };
   if (req.url === '/video.mp4') return send(200, file && fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(2_300_000, 7), file?.endsWith('.webm') ? 'video/webm' : 'video/mp4');
   if (req.method === 'POST' && req.url === '/upload' && file) { // lets a test page hand over a real video to serve
     const parts = []; req.on('data', (d) => parts.push(d)); req.on('end', () => { fs.writeFileSync(file, Buffer.concat(parts)); send(200, { ok: true }); }); return;
   }
+  // PortOne V2 stand-in: a test first says what a payment looks like (POST /portone/set), then the app asks
+  if (req.method === 'POST' && req.url === '/portone/set') {
+    let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { const j = JSON.parse(b); pays.set(j.id, j); send(200, { ok: true }); }); return;
+  }
+  const pm = req.url.match(/^\/payments\/([^/]+)(\/cancel)?$/);
+  if (pm) {
+    if (req.headers.authorization !== 'PortOne test') return send(401, { type: 'UNAUTHORIZED' });
+    const p = pays.get(decodeURIComponent(pm[1]));
+    if (!p) return send(404, { type: 'PAYMENT_NOT_FOUND' });
+    if (pm[2]) { p.status = 'CANCELLED'; cancels.push(p.id); return send(200, { cancellation: { status: 'SUCCEEDED' } }); }
+    return send(200, { id: p.id, status: p.status, amount: { total: p.amount }, currency: 'KRW' });
+  }
+  if (req.method === 'GET' && req.url === '/portone/cancels') return send(200, { cancels });
   if (req.headers.authorization !== 'Bearer test') return send(401, { error: { code: 'AuthenticationError' } });
   let body = '';
   req.on('data', (d) => { body += d; });

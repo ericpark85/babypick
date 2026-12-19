@@ -1,12 +1,13 @@
 //! AI베베 스튜디오 (paid part): one family photo becomes a 5-second moving video, made by Seedance on BytePlus
 //! ModelArk. This is the only feature that sends a photo outside Cloudflare, so it needs a parent's consent on
-//! each request, runs only when ARK_API_KEY is set, and is capped per family per month and per day overall.
+//! each request and runs only when ARK_API_KEY is set. Each video takes credits from the family wallet
+//! (credits.rs); a video that could not be made gives them back. There is also a daily cap overall.
 //! Motions are fixed presets (no free-text prompts). The finished video is copied into D1, encrypted, in chunks,
 //! and served through a signed URL that supports Range requests (iOS Safari needs them for <video>).
 //! The free part (photos + the child's recorded voice made into a video) runs entirely on the phone: studio.js.
 use crate::ctx::{baby, Cx, User};
 use crate::util::*;
-use crate::{a, crypto, db, media};
+use crate::{a, credits, crypto, db, media};
 use serde_json::{json, Value};
 use worker::{Fetch, Method, Response, Url};
 
@@ -31,13 +32,6 @@ fn key(cx: &Cx) -> Option<String> {
 fn base(cx: &Cx) -> String {
     cx.var("ARK_BASE").unwrap_or_else(|| "https://ark.ap-southeast.bytepluses.com/api/v3".into())
 }
-fn monthly(cx: &Cx) -> i64 {
-    cx.var("STUDIO_MONTHLY").and_then(|x| x.parse().ok()).unwrap_or(3)
-}
-fn month_start() -> i64 {
-    let (y, m, _) = civil_from_days(today_kst());
-    kst_ms(days_from_civil(y, m, 1), 0, 0)
-}
 
 fn video_url(cx: &Cx, id: &str) -> String {
     let exp = (now() / HOUR + 3) * HOUR;
@@ -58,16 +52,13 @@ fn out(cx: &Cx, r: &Value) -> Value {
     })
 }
 
-async fn used(cx: &Cx, fid: &str) -> R<i64> {
-    db::count(&cx.db, "SELECT COUNT(*) AS n FROM studio_jobs WHERE family_id = ?1 AND created_at >= ?2 AND status != 'failed'", a![fid, month_start()]).await
-}
 
 pub async fn get(cx: &Cx, u: &User, q: Value) -> R<Response> {
     let bb = baby(cx, u, os(&q, "baby_id")).await?;
     let fid = u.family()?.to_string();
     let rows = db::all(&cx.db, "SELECT * FROM studio_jobs WHERE baby_id = ?1 ORDER BY created_at DESC LIMIT 50", a![s(&bb, "id")]).await?;
     ok(json!({
-        "paid": { "enabled": key(cx).is_some(), "limit": monthly(cx), "used": used(cx, &fid).await?, "helper": u.is_helper() },
+        "paid": { "enabled": key(cx).is_some(), "balance": credits::balance(cx, &fid).await?, "cost": credits::cost("studio_video"), "helper": u.is_helper(), "pay": credits::pay_on(cx) },
         "motions": MOTIONS.iter().map(|m| json!({ "key": m.0, "label": m.1 })).collect::<Vec<_>>(),
         "jobs": rows.iter().map(|r| out(cx, r)).collect::<Vec<_>>(),
     }))
@@ -84,9 +75,6 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let bb = baby(cx, u, os(&body, "baby_id")).await?;
     let fid = u.family()?.to_string();
     let m = motion(&s(&body, "motion")).ok_or_else(|| bad("움직임을 골라 주세요."))?;
-    if used(cx, &fid).await? >= monthly(cx) {
-        return Err(AppErr::Http(429, format!("이번 달 움직이는 사진 {}개를 모두 만들었어요. 다음 달 1일에 다시 만들 수 있어요.", monthly(cx))));
-    }
     let daily: i64 = cx.var("STUDIO_DAILY").and_then(|x| x.parse().ok()).unwrap_or(50);
     if !db::rate_ok(&cx.db, "studio:all", daily, DAY).await? || !db::rate_ok(&cx.db, &format!("studio:{}", u.id), 10, HOUR).await? {
         return Err(AppErr::Http(429, "지금은 영상을 만드는 분이 많아요. 잠시 후 다시 해 주세요.".into()));
@@ -96,6 +84,9 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     if !mime.starts_with("image/") {
         return Err(bad("사진만 영상으로 만들 수 있어요."));
     }
+    // take the credits (atomically); they come back if the provider refuses or the video fails
+    let id = uid();
+    let spent = credits::spend(cx, &fid, &u.id, "studio_video", &id).await?;
     let req = json!({
         "model": cx.var("SEEDANCE_MODEL").unwrap_or_else(|| "dreamina-seedance-2-0-260128".into()),
         "content": [
@@ -111,14 +102,14 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let task = s(&v, "id");
     if st >= 300 || task.is_empty() {
         worker::console_error!("seedance create {st}: {}", clip(&v.to_string(), 300));
+        credits::add(cx, &fid, &u.id, spent, "refund", "studio_video", &id, "움직이는 사진 요청 실패로 돌려받음").await?;
         return Err(AppErr::Http(502, "영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.".into()));
     }
-    let id = uid();
     let t = now();
     db::run(
         &cx.db,
-        "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?8,?8)",
-        a![id.clone(), fid, s(&bb, "id"), u.id.clone(), pid, m.0, task, t],
+        "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8)",
+        a![id.clone(), fid, s(&bb, "id"), u.id.clone(), pid, m.0, task, t, spent],
     )
     .await?;
     db::audit(&cx.db, &u.id, "studio.create", &id, m.0).await?;
@@ -131,7 +122,15 @@ async fn mine(cx: &Cx, u: &User, id: &str) -> R<Value> {
 }
 
 async fn fail_job(cx: &Cx, id: &str, msg: &str) -> R<()> {
-    db::run(&cx.db, "UPDATE studio_jobs SET status = 'failed', error = ?1, updated_at = ?2 WHERE id = ?3", a![msg, now(), id]).await?;
+    // the credits go back exactly once: only the statement that moves `credit` from its old value to 0 refunds
+    let old = db::one(&cx.db, "SELECT family_id, created_by, credit FROM studio_jobs WHERE id = ?1", a![id]).await?;
+    let (fid, by, n) = old.map(|r| (s(&r, "family_id"), s(&r, "created_by"), i(&r, "credit"))).unwrap_or_default();
+    let won = db::one(&cx.db, "UPDATE studio_jobs SET status = 'failed', error = ?1, credit = 0, updated_at = ?2 WHERE id = ?3 AND credit = ?4 RETURNING id", a![msg, now(), id, n]).await?;
+    if won.is_some() && n > 0 {
+        credits::add(cx, &fid, &by, n, "refund", "studio_video", id, "움직이는 사진을 만들지 못해 돌려받음").await?;
+    } else if won.is_none() {
+        db::run(&cx.db, "UPDATE studio_jobs SET status = 'failed', error = ?1, updated_at = ?2 WHERE id = ?3", a![msg, now(), id]).await?;
+    }
     Ok(())
 }
 
@@ -152,7 +151,7 @@ async fn refresh(cx: &Cx, r: &Value) -> R<()> {
     let auth = format!("Bearer {k}");
     let (st, v) = crate::net::json(Method::Get, &format!("{}/contents/generations/tasks/{}", base(cx), s(r, "task_id")), &[("authorization", &auth)], None).await?;
     if st == 404 {
-        return fail_job(cx, &id, "영상 만들기가 취소됐어요. 이번 달 횟수에서는 빠져요.").await;
+        return fail_job(cx, &id, "영상 만들기가 취소됐어요. 크레딧은 돌려드렸어요.").await;
     }
     if st >= 300 {
         return Ok(()); // try again on the next poll
@@ -164,7 +163,7 @@ async fn refresh(cx: &Cx, r: &Value) -> R<()> {
                 Ok((bytes, mime)) => store(cx, &id, &bytes, &mime).await,
                 Err(e) => {
                     worker::console_error!("seedance download: {e:?}");
-                    fail_job(cx, &id, "영상을 받아 오지 못했어요. 이번 달 횟수에서는 빠져요.").await
+                    fail_job(cx, &id, "영상을 받아 오지 못했어요. 크레딧은 돌려드렸어요.").await
                 }
             }
         }
@@ -172,9 +171,9 @@ async fn refresh(cx: &Cx, r: &Value) -> R<()> {
             let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("");
             worker::console_error!("seedance task failed: {}", clip(&v.to_string(), 300));
             let msg = if code.contains("Sensitive") || code.contains("Risk") || code.contains("Policy") {
-                "이 사진으로는 영상을 만들 수 없었어요. 얼굴이 잘 보이는 다른 사진으로 해 보세요. 이번 달 횟수에서는 빠져요."
+                "이 사진으로는 영상을 만들 수 없었어요. 얼굴이 잘 보이는 다른 사진으로 해 보세요. 크레딧은 돌려드렸어요."
             } else {
-                "영상을 만들지 못했어요. 다른 사진으로 다시 해 보세요. 이번 달 횟수에서는 빠져요."
+                "영상을 만들지 못했어요. 다른 사진으로 다시 해 보세요. 크레딧은 돌려드렸어요."
             };
             fail_job(cx, &id, msg).await
         }

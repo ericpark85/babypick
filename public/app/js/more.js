@@ -19,6 +19,7 @@ export async function more(el, route) {
     h('div', { class: 'list' },
       li('#more/babies', '아기 정보', S.me.babies.map((b) => b.name).join(', ') || '등록된 아기 없음'),
       li('#more/family', '가족 공유', '배우자·조부모·도우미 초대와 권한'),
+      li('#credits', '크레딧', '충전과 사용 내역 · 유료 기능 어디서나 사용'),
       li('#notifications', '알림', S.me.unread ? `읽지 않은 알림 ${S.me.unread}개` : '접종·검진·소모품·거래 알림'),
       li('#reports', '병원 기록지', '의사에게 보여줄 요약과 공유 링크'),
       li('#more/google', '구글 캘린더·Gmail 연결', u.google_linked ? `${u.google_email || '연결됨'}` : '연결 안 됨'),
