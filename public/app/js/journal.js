@@ -231,6 +231,21 @@ export function reportCard(b) {
   return box;
 }
 
+// What babies of this age usually do in a day: general guidance at the level of 대한소아과학회·AAP sleep and feeding
+// advice, shown as a gentle reference beside the baby's own numbers. Never a judgement: every baby differs.
+export function ageRef(days) {
+  if (days == null) return {};
+  const m = days / 30.4;
+  const feeds = m < 1 ? [8, 12] : m < 3 ? [6, 8] : m < 6 ? [5, 7] : m < 12 ? [4, 6] : [3, 4];
+  const sleep = m < 4 ? [14, 17] : m < 12 ? [12, 16] : m < 24 ? [11, 14] : [10, 13];
+  return {
+    feeds: `보통 하루 ${feeds[0]}~${feeds[1]}번${m >= 12 ? ' (우유·간식 포함)' : ''}`,
+    sleep_min: `보통 하루 ${sleep[0]}~${sleep[1]}시간 (낮잠 포함)`,
+    pee: m < 6 ? '보통 하루 6번 이상' : null,
+    food_g: m < 6 ? null : m < 9 ? '이유식 초·중기: 하루 1~2번' : m < 12 ? '이유식 후기: 하루 3번' : '유아식 하루 3번 + 간식',
+  };
+}
+
 // ---- #weekly: 육아 리포트 for a day, a week or a month, compared with the period before -----------------
 const CMP = { day: '평소', week: '지난주', month: '지난달' };
 function trendP(cur, prev, p) {
@@ -241,6 +256,7 @@ function trendP(cur, prev, p) {
   return { t: `${who}보다 ${Math.round(Math.abs(r) * 100)}% ${r > 0 ? '늘었어요' : '줄었어요'}`, cls: r > 0 ? 'up' : 'down' };
 }
 function periodRows(cur, prev, p) {
+  const REF = ageRef(S.baby?.age?.days);
   const today = kstDate();
   // averages leave out today while it is still going, unless today is all we are looking at
   const done = p === 'day' ? cur : cur.filter((d) => d.date < today);
@@ -250,7 +266,7 @@ function periodRows(cur, prev, p) {
     // today is still going: show the usual day next to it instead of a percentage
     const tr = p === 'day' && cur[0]?.date === today ? { t: pv ? `평소 하루 ${m.k === 'sleep_min' ? dur(pv) : `${m.fmt(pv)}${m.unit}`}` : '', cls: '' } : trendP(a, pv, p);
     return h('div', { class: 'rep-row' + (p === 'day' ? ' solo' : '') },
-      h('div', { class: 'x' }, h('small', null, p === 'day' ? m.label : `${m.label} · 하루 평균`), h('b', null, a == null ? '—' : `${m.fmt(a)}${m.unit}`), tr.t ? h('small', { class: 'tr ' + tr.cls }, tr.t) : null),
+      h('div', { class: 'x' }, h('small', null, p === 'day' ? m.label : `${m.label} · 하루 평균`), h('b', null, a == null ? '—' : `${m.fmt(a)}${m.unit}`), tr.t ? h('small', { class: 'tr ' + tr.cls }, tr.t) : null, REF[m.k] ? h('small', { class: 'ref' }, `이 시기 ${REF[m.k]}`) : null),
       p === 'day' ? null : dayBars(cur, m.k, m.cls + ' inline', (v) => (m.k === 'sleep_min' ? dur(v) : `${m.fmt(v)}${m.unit}`)));
   });
   const temps = cur.map((d) => d.max_temp).filter((c) => c);
@@ -289,8 +305,8 @@ export async function weekly(el, route) {
   };
   const go = (p, day) => { st.p = p; st.day = day > kstDate() ? kstDate() : day; history.replaceState(null, '', `#weekly?p=${p}&date=${st.day}`); load().catch(fail); };
   el.append(
-    h('a', { class: 'btn small', href: '#today' }, '← 홈'),
-    h('h2', { class: 'page-h', style: { marginTop: '12px' } }, `${b.name}의 육아 리포트`),
+    h('div', { class: 'rep-hero' }, h('small', null, b.age?.label || ''), h('h2', null, `${b.name}의 육아 리포트`),
+      h('p', null, '기록이 쌓이면 일간·주간·월간 리포트가 자동으로 만들어져요. 매주 월요일과 매달 1일 아침에는 알림으로도 보내 드려요.')),
     head, card,
     h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '10px 2px' } }, '비교 대상은 다른 아기가 아니라 지난 기간의 우리 아기예요. 하루하루 달라도 괜찮아요.'),
     h('div', { class: 'row', style: { gap: '8px' } }, askBtn, h('a', { class: 'btn grow', href: '#reports' }, '병원 기록지')),

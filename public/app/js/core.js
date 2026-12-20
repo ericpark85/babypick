@@ -402,6 +402,9 @@ const I = {
   back: '<path d="M15 5 8 12l7 7"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   speaker: '<path d="M5 9h3l5-4v14l-5-4H5z"/><path d="M16.5 9a4 4 0 0 1 0 6"/>',
+  check: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 export function icon(name) {

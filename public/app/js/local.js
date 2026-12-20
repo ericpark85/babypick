@@ -5,10 +5,11 @@ import { loadMe } from './main.js';
 // 소아 야간·휴일 = HIRA's 소아 야간·휴일진료기관 (달빛어린이병원 포함). 영유아검진 is not in the public file, so no chip for it.
 const FILTERS = [['open', '지금 진료 중'], ['ped', '소아과 전문의'], ['night', '야간·휴일'], ['moonlight', '소아 야간·휴일 진료'], ['parking', '주차'], ['nursing', '수유실'], ['', '전체']];
 
-function topSwitch(active) {
+export function topSwitch(active) {
   return h('div', { class: 'seg', style: { marginBottom: '12px' } },
     h('button', { class: active === 'local' ? 'on' : '', onclick: () => (location.hash = '#local') }, '병원·약국'),
-    h('button', { class: active === 'community' ? 'on' : '', onclick: () => (location.hash = '#community') }, '동네 육아방'));
+    h('button', { class: active === 'community' ? 'on' : '', onclick: () => (location.hash = '#community') }, '동네 육아방'),
+    h('button', { class: active === 'market' ? 'on' : '', onclick: () => (location.hash = '#market') }, '나눔장터'));
 }
 
 export function verifyBox(onDone, why = '동네 인증을 하면 가까운 병원과 이웃 정보를 볼 수 있어요.') {

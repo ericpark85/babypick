@@ -391,7 +391,9 @@ function armBackGuard() {
 // ---- shell --------------------------------------------------------------------------------------
 let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
 // 물어보기 moved to the AI베베 floating button; its tab became 육아정보 (식단·접종·소아과 in one place)
-const TABS = [['today', '홈', 'today'], ['info', '육아정보', 'book'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local'], ['market', '나눔장터', 'market']];
+// 매일 쓰는 것 순서: 홈(기록) · 오늘 할 일 · 리포트 · 일정 · 우리동네(병원·약국·육아방·나눔장터). 육아정보·AI 스튜디오는 홈의 전체 메뉴와 마이페이지에.
+const TABS = [['today', '홈', 'today'], ['checklist', '체크리스트', 'check'], ['weekly', '리포트', 'chart'], ['calendar', '일정', 'cal'], ['local', '우리동네', 'local']];
+const TAB_OF = { community: 'local', market: 'local', feedlog: 'weekly', growth: 'weekly', reminders: 'checklist', logs: 'today' };
 
 function start() {
   const said = sessionStorage.getItem('bp_toast'); if (said) { sessionStorage.removeItem('bp_toast'); setTimeout(() => toast(said), 300); }
@@ -473,7 +475,7 @@ function babySwitcher() {
 }
 
 function drawTabs() {
-  clear(tabsEl).append(...TABS.map(([r, label, ic]) => h('a', { href: '#' + r, class: route.name === r || (r === 'local' && route.name === 'community') ? 'on' : '' }, icon(ic), label)));
+  clear(tabsEl).append(...TABS.map(([r, label, ic]) => h('a', { href: '#' + r, class: route.name === r || TAB_OF[route.name] === r ? 'on' : '' }, icon(ic), label)));
 }
 
 const views = {
@@ -485,6 +487,7 @@ const views = {
   info: () => import('./info.js').then((m) => m.info),
   feedlog: () => import('./journal.js').then((m) => m.feedlog),
   weekly: () => import('./journal.js').then((m) => m.weekly),
+  checklist: () => import('./checklist.js').then((m) => m.checklist),
   calendar: () => import('./calendar.js').then((m) => m.calendar),
   local: () => import('./local.js').then((m) => m.local),
   community: () => import('./local.js').then((m) => m.community),

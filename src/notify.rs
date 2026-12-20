@@ -107,6 +107,41 @@ pub async fn run_scheduler(cx: &Cx) -> R<()> {
             }
         }
     }
+    // 3.2) 육아 리포트 발행: 월요일 오전엔 지난주, 1일 오전엔 지난달 리포트 (그 기간에 기록이 있는 아기만, 한 번씩)
+    if (9..=12).contains(&hour_kst) {
+        let today = today_kst();
+        let (_, _, dom) = civil_from_days(today);
+        let monday = (today + 3).rem_euclid(7) == 0; // day 0 (1970-01-01) was a Thursday
+        if monday || dom == 1 {
+            let mut runs: Vec<(&str, i64, i64, String)> = vec![];
+            if monday {
+                runs.push(("week", today - 7, today - 1, { let md = |d: i64| { let (_, m, dd) = civil_from_days(d); format!("{m}/{dd}") }; format!("지난주({}~{})", md(today - 7), md(today - 1)) }));
+            }
+            if dom == 1 {
+                let (y, m, _) = civil_from_days(today - 1);
+                runs.push(("month", days_from_civil(y, m, 1), today - 1, format!("{m}월")));
+            }
+            for (p, from, to, what) in runs {
+                let rows = db::all(
+                    &cx.db,
+                    "SELECT b.id, b.family_id, b.name FROM babies b WHERE b.archived = 0 AND EXISTS (SELECT 1 FROM care_logs l WHERE l.baby_id = b.id AND l.deleted_at IS NULL AND l.logged_at BETWEEN ?1 AND ?2) LIMIT 500",
+                    a![kst_ms(from, 0, 0), kst_ms(to + 1, 0, 0)],
+                )
+                .await?;
+                for bb in rows {
+                    let name = s(&bb, "name");
+                    family(
+                        cx, &s(&bb, "family_id"), "", "report",
+                        &format!("{name}의 {what} 육아 리포트가 나왔어요"),
+                        &format!("수유·잠·기저귀·이유식을 {} 기준으로 정리했어요. 우리 아기 이전 기간과 비교해 보세요.", if p == "week" { "한 주" } else { "한 달" }),
+                        &format!("/app/#weekly?p={p}&date={}", fmt_date(to)),
+                        Some(format!("report:{p}:{}:{}", s(&bb, "id"), fmt_date(to))),
+                    )
+                    .await?;
+                }
+            }
+        }
+    }
     // 3.5) 알림 시간 (수유·약·이유식·잘 준비) and 자동 맞춤
     if let Err(e) = crate::remind::run(cx).await {
         worker::console_error!("reminders: {:?}", e);

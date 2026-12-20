@@ -19,7 +19,8 @@ export async function today(el) {
   const wrap = h('div');
   el.append(wrap);
   const todoBox = h('div');
-  import('./sitter.js').then((m) => { todoBox.append(m.todoCard(b, { limit: 3 })); }).catch(() => {});
+  import('./sitter.js').then((m) => { todoBox.prepend(m.todoCard(b, { limit: 2 })); }).catch(() => {});
+  import('./checklist.js').then((m) => { todoBox.append(m.checkCard(b)); }).catch(() => {});
   let timer = null, last = null;
   const load = async () => {
     const [sm, lg] = await Promise.all([
@@ -67,13 +68,13 @@ export async function today(el) {
         tile('more', ['grow', 'note'], '더보기', '유축·키·목욕', () => moreSheet(load, redraw))),
       h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
         h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
+      h('div', { class: 'sec-h' }, h('h3', null, '오늘 할 일'), h('a', { href: '#checklist' }, '체크리스트 ›')),
       todoBox,
-      h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('a', { href: '#logs' }, '전체 보기')),
+      h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘 기록`), h('a', { href: '#logs' }, '전체 보기')),
       timeline(shown, pending, load),
       todays.length > shown.length ? h('a', { class: 'btn soft block', style: { marginTop: '8px' }, href: '#logs' }, `오늘 기록 ${todays.length}개 모두 보기`) : null,
       (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '캘린더 보기')) : null,
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
-      h('div', { class: 'sec-h' }, h('h3', null, '자주 쓰는 메뉴')),
       menuGrid(),
     );
   };
@@ -107,17 +108,18 @@ export function homeBar(mode) {
 }
 
 // 자주 쓰는 메뉴: the screens parents open most, as a plain 4×2 icon grid (no sideways scrolling)
+// every menu, grouped the way parents look for things
+export const MENU = [
+  ['기록·리포트', [['#checklist', ['grow', 'note'], '체크리스트'], ['#weekly', ['grow', 'note'], '육아 리포트'], ['#feedlog', ['feed', 'bottle'], '수유일지'], ['#growth', ['grow', 'ruler'], '성장 그래프']]],
+  ['건강·병원', [['#calendar', ['health', 'doctor'], '일정·접종'], ['#local', ['health', 'thermo'], '병원·약국'], ['#reports', ['health', 'pill'], '병원 기록지'], ['#reminders', ['sleep', 'moon'], '알림 시간']]],
+  ['먹거리·정보', [['#info', ['grow', 'note'], '육아정보'], ['#info/meals', ['food', 'bowl'], '추천 식단'], ['#foods', ['food', 'bowl'], '첫 음식'], ['#studio', ['feed', 'breast'], 'AI 스튜디오']]],
+  ['우리 동네', [['#community', ['grow', 'note'], '동네 육아방'], ['#market', ['food', 'bowl'], '나눔장터'], ['#more/family', ['feed', 'breast'], '가족 공유'], ['#credits', ['grow', 'note'], '크레딧']]],
+];
 function menuGrid() {
-  const go = (href, ic, label) => h('a', { href, class: 'mg' }, catIcon(ic), h('span', null, label));
-  return h('nav', { class: 'menu-grid', 'aria-label': '자주 쓰는 메뉴' },
-    go('#feedlog', ['feed', 'bottle'], '수유일지'),
-    go('#weekly', ['grow', 'note'], '육아 리포트'),
-    go('#growth', ['grow', 'ruler'], '성장 그래프'),
-    go('#calendar', ['health', 'doctor'], '캘린더'),
-    go('#local', ['health', 'thermo'], '병원·약국'),
-    go('#info/meals', ['food', 'bowl'], '추천 식단'),
-    go('#reports', ['health', 'pill'], '병원 기록지'),
-    go('#foods', ['food', 'bowl'], '첫 음식'));
+  const go = ([href, ic, label]) => h('a', { href, class: 'mg' }, catIcon(ic), h('span', null, label));
+  return h('nav', { class: 'menu-all', 'aria-label': '전체 메뉴' },
+    h('div', { class: 'sec-h' }, h('h3', null, '전체 메뉴')),
+    ...MENU.map(([title, items]) => h('div', { class: 'menu-group' }, h('small', null, title), h('div', { class: 'menu-grid' }, ...items.map(go)))));
 }
 // tiles are narrow: "1시간 전" rather than "1시간 19분 전"
 function short(at) {
@@ -480,30 +482,63 @@ function routePhoto(r, reload) {
       }) }, h('span', { class: 'x' }, h('b', null, `${l} 사진으로 다시 읽기`)), h('span', { class: 'chev' }, '›'))))));
 }
 // 조리원·병원 수유 기록지: every row becomes a record the parent can untick before saving
-function paperLogSheet(r, reload) {
-  const rows = r.items.map((it) => ({ ...it, on: true }));
+// The sheet may hold several children (twins: one column group each) and several days. Rows are shown per child
+// (matched to our babies by name, changeable) and per day, oldest first; rows already recorded are left unticked.
+async function paperLogSheet(r, reload) {
+  const babies = S.me?.babies || [];
+  const norm = (s) => String(s || '').replace(/\s/g, '');
+  const match = (name) => babies.find((b) => name && (norm(b.name).includes(norm(name)) || norm(name).includes(norm(b.name))));
+  const rows = r.items.map((it, n) => ({ ...it, n, on: true, dup: false })).sort((a, c) => a.logged_at - c.logged_at);
+  const names = [...new Set(rows.map((x) => x.child || ''))];
+  // which baby each column group goes to: a name match, else (one group) the baby being viewed
+  const who = Object.fromEntries(names.map((nm, i) => [nm, (match(nm) || (names.length === 1 ? S.baby : babies[i]) || S.baby)?.id]));
+  // already recorded: same baby, category and minute
+  try {
+    const from = Math.min(...rows.map((x) => x.logged_at)) - 60000, to = Math.max(...rows.map((x) => x.logged_at)) + 60000;
+    const have = {};
+    for (const bid of new Set(Object.values(who))) {
+      const d = await api(`/api/care?baby_id=${bid}&from=${from}&to=${to}`);
+      have[bid] = new Set((d.logs || []).map((l) => `${l.category}:${Math.round(l.logged_at / 60000)}`));
+    }
+    for (const x of rows) if (have[who[x.child || '']]?.has(`${x.category}:${Math.round(x.logged_at / 60000)}`)) { x.dup = true; x.on = false; }
+  } catch { /* offline: show everything ticked */ }
   const label = (it) => {
     const v = it.value;
     if (it.category === 'FEEDING') return v.kind === 'breast' ? `모유 ${v.minutes}분` : v.kind === 'breast_bottle' ? `유축 모유 ${v.ml}ml` : `분유 ${v.ml}ml`;
     if (it.category === 'PUMP') return `유축 ${v.ml}ml`;
-    if (it.category === 'DIAPER') return v.poo ? '응가' : '쉬';
+    if (it.category === 'DIAPER') return v.pee && v.poo ? '쉬·응가' : v.poo ? '응가' : '쉬';
     if (it.category === 'TEMP') return `체온 ${v.c}℃`;
+    if (it.category === 'BABY_FOOD') return '이유식';
     return CAT_LABEL[it.category] || '기록';
   };
+  const dayOf = (t) => kstDate(t);
   sheet(`기록지에서 ${rows.length}개를 읽었어요`, (close) => {
     const go = cta('', async () => {
       const sel = rows.filter((x) => x.on);
       if (!sel.length) throw new Error('저장할 줄을 골라 주세요.');
-      for (const it of sel) await saveLog({ category: it.category, value: it.value, logged_at: it.logged_at, image_id: r.image_id, source: 'PHOTO' });
+      for (const it of sel) await saveLog({ baby_id: who[it.child || ''], category: it.category, value: it.value, logged_at: it.logged_at, image_id: r.image_id, source: 'PHOTO' });
       close(); toast(`${sel.length}개를 기록했어요.`); reload();
     });
-    const upd = () => go.set(`${rows.filter((x) => x.on).length}개 기록하기`);
+    const upd = () => { const n = rows.filter((x) => x.on).length; go.set(n ? `${n}개 기록하기` : '저장할 줄을 골라 주세요'); };
     upd();
+    const group = (nm) => {
+      const mine = rows.filter((x) => (x.child || '') === nm);
+      const pick = babies.length > 1 ? h('select', { class: 'sheet-who', 'aria-label': '어느 아기 기록인가요', onchange: (e) => { who[nm] = e.target.value; } },
+        ...babies.map((b) => h('option', { value: b.id, selected: who[nm] === b.id ? true : null }, b.name))) : null;
+      const days = [...new Set(mine.map((x) => dayOf(x.logged_at)))];
+      return h('div', { class: 'sheet-group' },
+        h('div', { class: 'sheet-group-h' }, h('b', null, nm ? `기록지의 '${nm}'` : '기록지'), pick ? h('span', { class: 'muted' }, '→') : null, pick,
+          h('span', { class: 'muted' }, `${mine.length}개`)),
+        ...days.map((d) => h('div', null,
+          h('div', { class: 'sheet-day' }, `${md(kstMs(d))} (${['일', '월', '화', '수', '목', '금', '토'][new Date(kstMs(d) + 9 * 3600e3).getUTCDay()]})`),
+          h('div', { class: 'list' }, ...mine.filter((x) => dayOf(x.logged_at) === d).map((it) => h('label', { class: 'li' + (it.dup ? ' dim' : '') },
+            h('input', { type: 'checkbox', checked: it.on ? true : null, onchange: (e) => { it.on = e.target.checked; upd(); } }),
+            h('span', { class: 'x' }, h('b', null, label(it)), h('small', { class: 'muted' }, `${hm(it.logged_at)}${it.dup ? ' · 이미 기록돼 있어요' : ''}`))))))));
+    };
     return h('div', null,
-      h('div', { class: 'scan-note' }, h('img', { src: r.image_url, alt: '찍은 기록지' }), h('div', null, h('b', null, '시간과 양이 맞는지 확인해 주세요'), h('small', null, r.tip || '잘못 읽은 줄은 체크를 풀면 저장하지 않아요.'))),
-      h('div', { class: 'list', style: { marginTop: '12px' } }, ...rows.map((it) => h('label', { class: 'li' },
-        h('input', { type: 'checkbox', checked: true, onchange: (e) => { it.on = e.target.checked; upd(); } }),
-        h('span', { class: 'x' }, h('b', null, label(it)), h('small', { class: 'muted' }, `${md(it.logged_at)} ${hm(it.logged_at)}`))))),
+      h('div', { class: 'scan-note' }, h('img', { src: r.image_url, alt: '찍은 기록지' }), h('div', null, h('b', null, '날짜·시간·양이 맞는지 확인해 주세요'),
+        h('small', null, r.tip || (names.length > 1 ? '아이별로 나눠 읽었어요. 잘못 읽은 줄은 체크를 풀면 저장하지 않아요.' : '잘못 읽은 줄은 체크를 풀면 저장하지 않아요.')))),
+      ...names.map(group),
       go.el);
   });
 }

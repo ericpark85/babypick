@@ -910,3 +910,45 @@ button.studio-ref.add { border: 2px dashed var(--line, #dfe8e4); background: tra
 .in-result .linkbtn { margin-top: 8px; }
 :root[data-theme="night"] .in-big.mic.rec { background: #2a1512; }
 :root[data-theme="night"] .in-result b.num { color: #fff; }
+
+/* ---- v35: 체크리스트 · 리포트 머리 · 전체 메뉴 · 기록지 묶음 ---- */
+.rep-hero { margin: 2px 2px 14px; }
+.rep-hero small { color: var(--link); font-weight: 700; font-size: 12.5px; }
+.rep-hero h2 { margin: 2px 0 4px; font-size: 21px; }
+.rep-hero p { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.5; }
+.rep-row .ref { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
+.ck-prog { background: var(--paper); box-shadow: var(--shadow); border-radius: 18px; padding: 12px 14px; margin-bottom: 12px; }
+.ck-bar { height: 8px; background: var(--line-2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+.ck-bar i { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width .3s; }
+.ck-list { padding: 4px 12px; }
+.ck-hour { padding: 8px 0; }
+.ck-hour + .ck-hour { border-top: 1px solid var(--line-2); }
+.ck-h { font-size: 12px; font-weight: 800; color: var(--ink-3); margin: 2px 0 4px; display: flex; align-items: center; gap: 6px; }
+.ck-hour.now .ck-h { color: var(--link); }
+.ck-now { background: var(--brand-soft); color: var(--link); border-radius: 99px; padding: 1px 8px; font-size: 11px; }
+.ck-item { display: grid; grid-template-columns: 22px 44px 1fr auto auto; align-items: center; gap: 4px 8px; padding: 8px 0; cursor: pointer; }
+.ck-item input { width: 20px; height: 20px; accent-color: var(--brand); margin: 0; }
+.ck-item .ck-time { font-size: 13px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ck-item .x { min-width: 0; }
+.ck-item .x b { display: block; font-size: 14.5px; }
+.ck-item .x small { display: block; color: var(--ink-3); font-size: 12px; line-height: 1.4; margin-top: 1px; }
+.ck-item .ck-kind { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.ck-item.on .x b { text-decoration: line-through; color: var(--ink-3); }
+.ck-item.late:not(.on) .ck-time { color: var(--red); }
+.ck-urgent { border: 1.5px solid var(--red); padding: 10px 12px; margin-bottom: 4px; }
+.ck-urgent .sec-t { font-weight: 800; color: var(--red); font-size: 13px; margin-bottom: 2px; }
+.ck-caution ul { margin: 0; padding-left: 18px; }
+.ck-caution li { font-size: 13.5px; line-height: 1.55; padding: 3px 0; }
+.ck-card { display: block; color: var(--ink); text-decoration: none; margin-top: 10px; }
+.ck-mini { list-style: none; margin: 8px 0 0; padding: 0; }
+.ck-mini li { font-size: 13.5px; padding: 3px 0; display: flex; gap: 10px; }
+.ck-mini li span { color: var(--link); font-weight: 700; min-width: 42px; font-variant-numeric: tabular-nums; }
+.menu-all { margin-top: 6px; }
+.menu-group { margin-bottom: 12px; }
+.menu-group > small { display: block; font-size: 12px; font-weight: 800; color: var(--ink-3); margin: 0 4px 6px; }
+.sheet-group { margin-top: 14px; }
+.sheet-group-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.sheet-group-h select { width: auto; min-height: 36px; }
+.sheet-day { font-size: 12.5px; font-weight: 800; color: var(--link); margin: 10px 2px 4px; }
+.li.dim { opacity: .55; }
+@media (max-width: 400px) { .ck-item { grid-template-columns: 22px 40px 1fr auto; } .ck-item .ck-kind { display: none; } }

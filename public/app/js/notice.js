@@ -3,7 +3,7 @@
 // It opens when the app starts with unread notices (once per new notice) and when a new one arrives while open.
 import { api, h, clear, ago, emit, S } from './core.js';
 
-const KIND = { remind: '알림 시간', sitter: 'AI 베이비시터', redflag: '꼭 확인', schedule: '일정', vaccine: '접종', market: '나눔장터', community: '동네 육아방', growth: '성장', chat: 'AI베베', mail: '메일', family: '가족' };
+const KIND = { remind: '알림 시간', sitter: 'AI 베이비시터', redflag: '꼭 확인', schedule: '일정', vaccine: '접종', market: '나눔장터', community: '동네 육아방', growth: '성장', chat: 'AI베베', mail: '메일', family: '가족', report: '육아 리포트', supply: '소모품', graduate: '졸업템' };
 const SEEN = 'bp_deck_seen';
 
 let deck = null;

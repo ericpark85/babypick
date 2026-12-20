@@ -1,6 +1,6 @@
 // "마켓" — age-matched local feed, AI-assisted listing, item detail, chats with appointments & reviews.
 import { S, api, h, clear, toast, fail, busy, field, sheet, seg, ago, md, hm, won, kstDate, pickFile, uploadImage, roomSocket, confirmSheet, icon, withWait } from './core.js';
-import { verifyBox, reportSheet2, blockUser, bannerEl } from './local.js';
+import { verifyBox, reportSheet2, blockUser, bannerEl, topSwitch } from './local.js';
 
 const ST = { OPEN: ['판매 중', 'sage'], RESERVED: ['예약 중', 'warn'], SOLD: ['거래 완료', ''], HIDDEN: ['숨김', ''] };
 
@@ -45,7 +45,7 @@ async function feed(el) {
     clear(bannerBox).append(r.banner ? bannerEl(r.banner) : '');
     clear(listBox).append(r.items.length ? h('div', { class: 'mgrid' }, ...r.items.map(itemCard)) : h('div', { class: 'list' }, h('div', { class: 'empty' }, '조건에 맞는 물건이 아직 없어요. 키워드 알림을 걸어 두면 올라올 때 알려 드려요.')));
   }
-  el.append(
+  el.append(topSwitch('market'),
     h('div', { class: 'row', style: { marginBottom: '8px' } }, h('div', { class: 'grow' }, q), h('a', { class: 'btn small', href: '#market/chats' }, '채팅'), h('a', { class: 'btn small', href: '#market/mine' }, '내 거래')),
     h('div', { class: 'row', style: { marginBottom: '4px' } }, cats, h('span', { class: 'muted', style: { fontSize: '12px' } }, S.me.user.nb_name ? `${S.me.user.nb_name.split(' ').pop()} · 반경 ${S.me.user.radius_km || 4}km` : '')),
     chips, bannerBox, listBox,
