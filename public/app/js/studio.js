@@ -1,11 +1,10 @@
 // #studio : AI 스튜디오. Two tabs:
 //  · AI 영상
-//     - 무료 영상: one photo -> a 5-second video on the cheapest Seedance model, a few a day per family.
-//     - 크레딧 영상: the same on the newest Seedance model, for credits.
-//     - 사진 모아 만들기 (추억 영상): photos from the phone + the child's own recorded voice (아이 목소리) + captions, made into a
-//       9:16 video on the phone itself (canvas + MediaRecorder). Nothing leaves the phone. Every photo moves like a
-//       camera shot (push in, pull out, pan, tilt), shots change with a dissolve, slide or zoom, and each caption
-//       belongs to its own photo: it comes in after the photo has landed and leaves before the next one.
+//     - 무료 영상 (cheapest Seedance, once a day, up to 3 photos) and 크레딧 영상 (720p, credits per photo, up to 5):
+//       one or more photos, then a template or the parent's own words; each photo becomes its own 5-second clip.
+//     - 한 편으로 완성하기: the clips (or one) are joined on the phone (canvas + MediaRecorder) into one 9:16 video with
+//       a title, a caption per scene, a mood and the child's own recorded voice (아이 목소리). Shots change with a
+//       dissolve, slide or zoom, and each caption belongs to its own scene. No credits for this step.
 //  · AI 이미지 (credits): a photo edited by an outside service (Seedream): a theme, the parent's own words, or a
 //    family member who is not in the photo added in from another photo. A before/after slider shows the change.
 // Photos go outside only with a parent's consent each time.
@@ -14,7 +13,7 @@ import { needBaby } from './main.js';
 import { homeBar } from './today.js';
 
 const W = 720, H = 1280, FPS = 30;
-const PHOTO_S = 3.4, TR_S = 0.7, END_S = 1.8, MAX_ITEMS = 10;
+const PHOTO_S = 3.4, TR_S = 0.7, END_S = 1.8;
 const FONT = "-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
 const STYLES = [['full', '꽉 찬 화면'], ['album', '포근한 앨범'], ['film', '시네마 필름']];
 
@@ -25,15 +24,6 @@ function pickMany(accept = 'image/*', multiple = true) {
     i.addEventListener('cancel', () => { res([]); i.remove(); });
     document.body.append(i); i.click();
   });
-}
-async function bitmap(file) {
-  const bmp = await createImageBitmap(file);
-  const sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  if (sc === 1) return bmp;
-  const c = h('canvas', { width: Math.round(bmp.width * sc), height: Math.round(bmp.height * sc) });
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  bmp.close?.();
-  return c;
 }
 function videoEl(url) {
   return new Promise((res, rej) => {
@@ -321,159 +311,174 @@ async function imageDims(file) {
 export async function studio(el, route) {
   if (needBaby(el)) return;
   const b = S.baby;
-  const st = { tab: route?.parts?.[1] === 'image' ? 'image' : 'video', vtab: 'free', items: [], info: null, abort: null, poll: null, url: null, style: 'full' };
+  const st = { tab: route?.parts?.[1] === 'image' ? 'image' : 'video', vtab: 'free', info: null, abort: null, poll: null, url: null };
   const body = h('div', { class: 'studio-body' });
 
-  // ---- 추억 영상 (free) ------------------------------------------------------------------------
-  const grid = h('div', { class: 'studio-grid' });
-  const titleIn = h('input', { type: 'text', maxlength: 30, placeholder: `예: ${b.name}의 첫 봄나들이`, 'aria-label': '영상 제목' });
-  const sayIn = h('input', { type: 'text', maxlength: 100, placeholder: '예: 엄마 사랑해 (비우면 목소리 없이)', 'aria-label': '아이 목소리로 넣을 말' });
-  const sayNote = h('div');
-  const prog = h('div', { class: 'studio-prog', hidden: true }, h('i'));
-  const live = h('div', { class: 'studio-live-box' });
-  const out = h('div');
-  const styleBox = h('div', { class: 'studio-styles', role: 'radiogroup', 'aria-label': '영상 분위기' });
-  const drawStyles = () => clear(styleBox).append(...STYLES.map(([k, l]) => h('button', {
-    type: 'button', role: 'radio', 'aria-checked': String(st.style === k), class: 'studio-style ' + k + (st.style === k ? ' on' : ''),
-    onclick: () => { st.style = k; drawStyles(); },
-  }, h('i'), h('span', null, l))));
-  drawStyles();
-
-  function drawGrid() {
-    clear(grid).append(...st.items.map((it, n) => h('div', { class: 'studio-item' },
-      it.thumb ? h('img', { src: it.thumb, alt: '' }) : h('video', { src: it.url, muted: true, playsinline: true }),
-      h('span', { class: 'chip' }, it.url ? '움직이는 사진' : it.ai ? 'AI 이미지' : `${n + 1}`),
-      h('input', { type: 'text', maxlength: 40, value: it.caption || '', placeholder: '이 사진의 한 줄', 'aria-label': `${n + 1}번째 글귀`, oninput: (e) => { it.caption = e.target.value; } }),
-      h('div', { class: 'row' },
-        n > 0 ? h('button', { class: 'btn small ghost', 'aria-label': '앞으로', onclick: () => { [st.items[n - 1], st.items[n]] = [st.items[n], st.items[n - 1]]; drawGrid(); } }, '◀') : null,
-        h('button', { class: 'btn small ghost', onclick: () => { st.items.splice(n, 1); drawGrid(); } }, '빼기')))),
-    st.items.length < MAX_ITEMS ? h('button', { class: 'studio-add', onclick: busy(addPhotos) }, icon('plus'), h('span', null, st.items.length ? '사진 더 고르기' : '사진 고르기'), h('small', null, `최대 ${MAX_ITEMS}장`)) : null);
-  }
-  async function addPhotos() {
-    const files = (await pickMany()).slice(0, MAX_ITEMS - st.items.length);
-    for (const f of files) {
-      try { st.items.push({ bmp: await bitmap(f), thumb: URL.createObjectURL(f), caption: '' }); } catch { toast('열 수 없는 사진이 있어 뺐어요.', true); }
-    }
-    drawGrid();
-  }
-  async function addImageUrl(url) {
-    if (st.items.length >= MAX_ITEMS) throw new Error(`사진은 ${MAX_ITEMS}장까지 넣을 수 있어요.`);
-    const blob = await (await fetch(url)).blob();
-    st.items.push({ bmp: await bitmap(blob), thumb: URL.createObjectURL(blob), caption: '', ai: true });
-    drawGrid();
-  }
-
-  async function voiceBuffers(ac) {
-    const text = sayIn.value.trim();
-    clear(sayNote);
-    if (!text) return [];
-    const r = await api('/api/voice/say', { body: { baby_id: b.id, text } });
-    if (r.missing.length) sayNote.append(h('p', { class: 'muted', style: { fontSize: '13px', margin: '6px 0 0' } }, `‘${r.missing.join('’, ‘')}’ 말은 녹음이 없어 빼고 넣었어요.`));
-    const out2 = [];
-    for (const p of r.parts) {
-      if (!p.clip) continue;
-      try { out2.push(await ac.decodeAudioData(await (await fetch(p.clip.url)).arrayBuffer())); } catch { toast('이 휴대폰에서 열지 못한 녹음이 있어 뺐어요.', true); }
-    }
-    return out2;
-  }
-
-  const makeBtn = h('button', { class: 'btn primary block studio-cta', onclick: async (e) => {
-    if (st.abort) { st.abort.abort(); return; }
-    if (!st.items.length) return toast('사진을 한 장 이상 골라 주세요.', true);
-    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return toast('이 브라우저에서는 영상을 만들 수 없어요. 최신 크롬이나 사파리에서 열어 주세요.', true);
-    const ac = new (window.AudioContext || window.webkitAudioContext)(); // created on the tap so it may play
-    ac.resume?.();
-    st.abort = new AbortController();
-    const btn = e.currentTarget;
-    clear(btn).append('그만 만들기');
-    prog.hidden = false; prog.firstChild.style.width = '0%';
-    clear(out).append(h('p', { class: 'muted', style: { fontSize: '13px' } }, '영상을 만드는 동안 이 화면을 켜 두세요. 영상 길이만큼 걸려요.'));
-    try {
-      const voice = await voiceBuffers(ac);
-      const items = [];
-      for (const it of st.items) items.push(it.url ? { video: await videoEl(it.url), caption: it.caption } : it);
-      const opts = { items, title: titleIn.value.trim(), voice, ac, live, style: st.style, signal: st.abort.signal, onProgress: (p) => { prog.firstChild.style.width = `${Math.round(p * 100)}%`; } };
-      let made = await render(opts);
-      if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
-      // some phones record only the first moment: check the real length, and try once more without sound
-      if ((await playLength(made.blob)) < made.total * 0.6 && voice.length) {
-        clear(out).append(h('p', { class: 'muted', style: { fontSize: '13px' } }, '한 번 더 만들고 있어요. 이 휴대폰에서는 목소리 없이 만들어요.'));
-        made = await render({ ...opts, withAudio: false });
-        if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
-      }
-      clear(live);
-      if ((await playLength(made.blob)) < made.total * 0.6) throw new Error('이 휴대폰 브라우저에서는 영상이 제대로 만들어지지 않았어요. 크롬이나 사파리를 최신 버전으로 업데이트한 뒤 다시 해 주세요.');
-      showResult(made.blob);
-    } catch (err) { clear(out); clear(live); fail(err); } finally {
-      st.abort = null; ac.close?.(); prog.hidden = true; clear(btn).append(icon('play'), ' 영상 만들기');
-    }
-  } }, icon('play'), ' 영상 만들기');
-
-  function showResult(blob) {
-    if (st.url) URL.revokeObjectURL(st.url);
-    st.url = URL.createObjectURL(blob);
-    const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-    const name = `${b.name}-${kstDate()}.${ext}`;
-    const file = new File([blob], name, { type: blob.type });
-    clear(out).append(h('div', { class: 'card studio-result', style: { marginTop: '12px' } },
-      h('video', { class: 'studio-video', src: st.url, controls: true, playsinline: true, autoplay: true, muted: true }),
-      h('div', { class: 'row', style: { gap: '8px', marginTop: '10px' } },
-        h('a', { class: 'btn primary grow', href: st.url, download: name }, '휴대폰에 저장'),
-        navigator.canShare?.({ files: [file] }) ? h('button', { class: 'btn grow', onclick: () => navigator.share({ files: [file], title: titleIn.value.trim() || `${b.name} 추억 영상` }).catch(() => {}) }, '공유하기') : null),
-      ext === 'webm' ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 0 0' } }, '이 휴대폰은 WebM 형식으로 저장돼요. 아이폰에서는 재생되지 않을 수 있어요.') : null));
-    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // ---- 한 편으로 완성하기: AI clips (one or several) joined on the phone, with a title, captions, mood and the child's voice
+  function joinSheet(clips) {
+    const items = clips.map((j) => ({ url: j.video, thumb: j.photo, caption: '' }));
+    let style = clips[0]?.style || 'full', url = null;
+    sheet(clips.length > 1 ? `영상 ${clips.length}개를 한 편으로` : '자막·목소리 넣기', (close) => {
+      const titleIn = h('input', { type: 'text', maxlength: 30, placeholder: `예: ${b.name}의 첫 봄나들이`, 'aria-label': '영상 제목' });
+      const sayIn = h('input', { type: 'text', maxlength: 100, placeholder: '예: 엄마 사랑해 (비우면 목소리 없이)', 'aria-label': '아이 목소리로 넣을 말' });
+      const sayNote = h('div');
+      const prog = h('div', { class: 'studio-prog', hidden: true }, h('i'));
+      const live = h('div', { class: 'studio-live-box' });
+      const out = h('div');
+      const list = h('div', { class: 'studio-grid' });
+      const styleBox = h('div', { class: 'studio-styles', role: 'radiogroup', 'aria-label': '영상 분위기' });
+      const drawStyles = () => clear(styleBox).append(...STYLES.map(([k, l]) => h('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(style === k), class: 'studio-style ' + k + (style === k ? ' on' : ''),
+        onclick: () => { style = k; drawStyles(); },
+      }, h('i'), h('span', null, l))));
+      const drawList = () => clear(list).append(...items.map((it, n) => h('div', { class: 'studio-item' },
+        h('img', { src: it.thumb, alt: '' }),
+        h('span', { class: 'chip' }, `${n + 1}`),
+        h('input', { type: 'text', maxlength: 40, value: it.caption, placeholder: '이 장면의 한 줄', 'aria-label': `${n + 1}번째 글귀`, oninput: (e) => { it.caption = e.target.value; } }),
+        items.length > 1 ? h('div', { class: 'row' },
+          n > 0 ? h('button', { class: 'btn small ghost', 'aria-label': '앞으로', onclick: () => { [items[n - 1], items[n]] = [items[n], items[n - 1]]; drawList(); } }, '◀') : null,
+          h('button', { class: 'btn small ghost', onclick: () => { items.splice(n, 1); drawList(); } }, '빼기')) : null)));
+      drawStyles(); drawList();
+      const voiceBuffers = async (ac) => {
+        const text = sayIn.value.trim();
+        clear(sayNote);
+        if (!text) return [];
+        const r = await api('/api/voice/say', { body: { baby_id: b.id, text } });
+        if (r.missing.length) sayNote.append(h('p', { class: 'muted', style: { fontSize: '13px', margin: '6px 0 0' } }, `‘${r.missing.join('’, ‘')}’ 말은 녹음이 없어 빼고 넣었어요.`));
+        const bufs = [];
+        for (const p of r.parts) {
+          if (!p.clip) continue;
+          try { bufs.push(await ac.decodeAudioData(await (await fetch(p.clip.url)).arrayBuffer())); } catch { toast('이 휴대폰에서 열지 못한 녹음이 있어 뺐어요.', true); }
+        }
+        return bufs;
+      };
+      const showResult = (blob) => {
+        if (url) URL.revokeObjectURL(url);
+        url = st.url = URL.createObjectURL(blob);
+        const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+        const name = `${b.name}-${kstDate()}.${ext}`;
+        const file = new File([blob], name, { type: blob.type });
+        clear(out).append(h('div', { class: 'card studio-result', style: { marginTop: '12px' } },
+          h('video', { class: 'studio-video', src: url, controls: true, playsinline: true, autoplay: true, muted: true }),
+          h('div', { class: 'row', style: { gap: '8px', marginTop: '10px' } },
+            h('a', { class: 'btn primary grow', href: url, download: name }, '휴대폰에 저장'),
+            navigator.canShare?.({ files: [file] }) ? h('button', { class: 'btn grow', onclick: () => navigator.share({ files: [file], title: titleIn.value.trim() || `${b.name} 영상` }).catch(() => {}) }, '공유하기') : null),
+          ext === 'webm' ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 0 0' } }, '이 휴대폰은 WebM 형식으로 저장돼요. 아이폰에서는 재생되지 않을 수 있어요.') : null));
+        out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
+      const makeBtn = h('button', { class: 'btn primary block studio-cta', onclick: async (e) => {
+        if (st.abort) { st.abort.abort(); return; }
+        if (!items.length) return toast('영상을 한 개 이상 남겨 주세요.', true);
+        if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return toast('이 브라우저에서는 영상을 만들 수 없어요. 최신 크롬이나 사파리에서 열어 주세요.', true);
+        const ac = new (window.AudioContext || window.webkitAudioContext)(); // created on the tap so it may play
+        ac.resume?.();
+        st.abort = new AbortController();
+        const btn = e.currentTarget;
+        clear(btn).append('그만 만들기');
+        prog.hidden = false; prog.firstChild.style.width = '0%';
+        clear(out).append(h('p', { class: 'muted', style: { fontSize: '13px' } }, '완성하는 동안 이 화면을 켜 두세요. 영상 길이만큼 걸려요.'));
+        try {
+          const voice = await voiceBuffers(ac);
+          const its = [];
+          for (const it of items) its.push({ video: await videoEl(it.url), caption: it.caption });
+          const opts = { items: its, title: titleIn.value.trim(), voice, ac, live, style, signal: st.abort.signal, onProgress: (p) => { prog.firstChild.style.width = `${Math.round(p * 100)}%`; } };
+          let made = await render(opts);
+          if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
+          // some phones record only the first moment: check the real length, and try once more without sound
+          if ((await playLength(made.blob)) < made.total * 0.6 && voice.length) {
+            clear(out).append(h('p', { class: 'muted', style: { fontSize: '13px' } }, '한 번 더 만들고 있어요. 이 휴대폰에서는 목소리 없이 만들어요.'));
+            made = await render({ ...opts, withAudio: false });
+            if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
+          }
+          clear(live);
+          if ((await playLength(made.blob)) < made.total * 0.6) throw new Error('이 휴대폰 브라우저에서는 영상이 제대로 만들어지지 않았어요. 크롬이나 사파리를 최신 버전으로 업데이트한 뒤 다시 해 주세요.');
+          showResult(made.blob);
+        } catch (err) { clear(out); clear(live); fail(err); } finally {
+          st.abort = null; ac.close?.(); prog.hidden = true; clear(btn).append(icon('play'), ' 한 편으로 완성하기');
+        }
+      } }, icon('play'), ' 한 편으로 완성하기');
+      return h('div', null,
+        h('p', { class: 'studio-lead' }, `${items.length > 1 ? 'AI 영상들을 순서대로 이어 붙이고' : 'AI 영상에'} 제목과 장면마다 한 줄 글귀, ${b.name} 목소리를 넣어요. 휴대폰 안에서 만들어서 크레딧이 들지 않아요.`),
+        list,
+        h('div', { class: 'studio-sec' }, h('b', null, '분위기'), styleBox),
+        h('div', { class: 'card', style: { marginTop: '12px' } },
+          h('label', { class: 'field' }, h('span', null, '영상 제목 (처음에 크게 나와요)'), titleIn),
+          h('label', { class: 'field' }, h('span', null, `${b.name} 목소리로 넣을 말`), sayIn,
+            h('small', { class: 'muted' }, h('a', { href: '#voice', onclick: () => close() }, '아이 목소리'), '에 녹음해 둔 말만 넣을 수 있어요.')),
+          sayNote),
+        h('div', { style: { marginTop: '12px' } }, makeBtn, prog, live),
+        out);
+    });
   }
 
-  const freeView = () => h('div', null,
-    h('p', { class: 'studio-lead' }, `사진 여러 장에 한 줄 글귀와 ${b.name} 목소리를 넣어 세로 영상으로 만들어요. 사진마다 카메라가 천천히 움직이고, 글귀는 그 사진이 나올 때만 떠요. 몇 번을 만들어도 무료이고, 사진은 휴대폰 밖으로 나가지 않아요.`),
-    grid,
-    h('div', { class: 'studio-sec' }, h('b', null, '분위기'), styleBox),
-    h('div', { class: 'card', style: { marginTop: '12px' } },
-      h('label', { class: 'field' }, h('span', null, '영상 제목 (처음에 크게 나와요)'), titleIn),
-      h('label', { class: 'field' }, h('span', null, `${b.name} 목소리로 넣을 말`), sayIn,
-        h('small', { class: 'muted' }, h('a', { href: '#voice' }, '아이 목소리'), '에 녹음해 둔 말만 넣을 수 있어요.')),
-      sayNote),
-    h('div', { style: { marginTop: '12px' } }, makeBtn, prog, live),
-    out);
-
-  // ---- 움직이는 사진 (credits) -----------------------------------------------------------------
+  // ---- AI 영상 (무료 · 크레딧): one or more photos, a template or the parent's own words -----------------------
   const jobsBox = h('div', { class: 'list' });
   const paidBox = h('div');
-  let photo = null, motionKey = 'smile', agreed = false;
+  const vid = { photos: [], mode: 'template', tpl: 'smile', prompt: '', agreed: false };
+  const V_EXAMPLES = ['비눗방울이 날아다니고 아기가 신기하게 바라봐요', '꽃잎이 흩날리는 공원에서 방긋 웃어요', '카메라를 보고 손을 흔들어요', '엄마 품에서 살며시 잠들어요', '눈 내리는 창가에서 두리번거려요'];
 
+  function clipThumb(j) {
+    return j.status === 'done' ? h('video', { class: 'studio-video small', src: j.video, controls: true, playsinline: true, preload: 'metadata' }) : h('img', { class: 'studio-thumb', src: j.photo, alt: '' });
+  }
+  async function removeJobs(list, ask) {
+    if (ask && !(await confirmSheet('영상 삭제', `${list.length > 1 ? `영상 ${list.length}개를` : '이 영상을'} 지울까요? 지우면 되돌릴 수 없어요. 쓴 크레딧은 돌아오지 않아요.`, '삭제', true))) return;
+    for (const j of list) await api('/api/studio/jobs/' + j.id, { method: 'DELETE' });
+    const ids = new Set(list.map((j) => j.id));
+    st.info.jobs = st.info.jobs.filter((x) => !ids.has(x.id)); drawJobs(); toast('삭제했어요.');
+  }
   function jobRow(j) {
-    const media = j.status === 'done' ? h('video', { class: 'studio-video small', src: j.video, controls: true, playsinline: true, preload: 'metadata' }) : h('img', { class: 'studio-thumb', src: j.photo, alt: '' });
-    return h('div', { class: 'card studio-job' }, media,
+    return h('div', { class: 'card studio-job' }, clipThumb(j),
       h('div', { class: 'x' },
-        h('b', null, j.motion_label || '움직이는 사진', ' ', h('span', { class: 'studio-tier' + (j.label === 'free' ? '' : ' hd') }, j.label === 'free' ? '무료' : '크레딧')),
+        h('b', null, j.motion_label || 'AI 영상', ' ', h('span', { class: 'studio-tier' + (j.label === 'free' ? '' : ' hd') }, j.label === 'free' ? '무료' : '크레딧')),
         h('small', { class: 'muted' }, j.status === 'running' ? '만드는 중이에요 · 보통 1~3분' : j.status === 'failed' ? (j.error || '만들지 못했어요.') : `${ago(j.created_at)} · AI로 만든 영상`),
         h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '6px' } },
           j.status === 'done' ? h('a', { class: 'btn small', href: j.video, download: `${b.name}-${j.motion}.mp4` }, '저장') : null,
-          j.status === 'done' ? h('button', { class: 'btn small', onclick: () => { if (st.items.length >= MAX_ITEMS) return toast('사진은 10개까지 넣을 수 있어요.', true); st.items.push({ url: j.video, caption: '' }); drawGrid(); setVTab('memory'); toast('추억 영상에 넣었어요.'); } }, '추억 영상에 넣기') : null,
-          j.status !== 'running' ? h('button', { class: 'btn small ghost', onclick: busy(async () => {
-            if (j.status === 'done' && !(await confirmSheet('영상 삭제', '이 영상을 지울까요? 지우면 되돌릴 수 없어요. 쓴 크레딧은 돌아오지 않아요.', '삭제', true))) return;
-            await api('/api/studio/jobs/' + j.id, { method: 'DELETE' });
-            st.info.jobs = st.info.jobs.filter((x) => x.id !== j.id); drawJobs(); toast('삭제했어요.');
-          }) }, '삭제') : null)));
+          j.status === 'done' ? h('button', { class: 'btn small', onclick: () => joinSheet([j]) }, '자막·목소리 넣기') : null,
+          j.status !== 'running' ? h('button', { class: 'btn small ghost', onclick: busy(() => removeJobs([j], j.status === 'done')) }, '삭제') : null)));
+  }
+  function groupCard(list) {
+    if (list.length === 1) return jobRow(list[0]);
+    const done = list.filter((j) => j.status === 'done'), running = list.filter((j) => j.status === 'running').length, failed = list.length - done.length - running;
+    const j0 = list[0];
+    return h('div', { class: 'card studio-group' },
+      h('div', { class: 'row between' },
+        h('b', null, j0.motion_label || 'AI 영상', ' ', h('span', { class: 'studio-tier' + (j0.label === 'free' ? '' : ' hd') }, j0.label === 'free' ? '무료' : '크레딧')),
+        h('small', { class: 'muted' }, running ? `${done.length}/${list.length} 완성 · 만드는 중` : `${ago(j0.created_at)} · 사진 ${list.length}장`)),
+      h('div', { class: 'studio-strip' }, ...list.map((j, n) => h('div', { class: 'studio-clip ' + j.status },
+        clipThumb(j), h('span', null, j.status === 'running' ? `${n + 1} · 만드는 중` : j.status === 'failed' ? `${n + 1} · 실패` : `${n + 1}`)))),
+      failed ? h('small', { class: 'muted', style: { display: 'block', marginTop: '6px' } }, `${failed}장은 만들지 못했어요.${j0.label === 'free' ? '' : ' 그 크레딧은 돌려드렸어요.'} 나머지로 완성할 수 있어요.`) : null,
+      h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '10px' } },
+        done.length && !running ? h('button', { class: 'btn small primary', onclick: () => joinSheet(done) }, `${done.length}개를 한 편으로 완성하기`) : null,
+        running ? h('small', { class: 'muted' }, '다 만들어지면 한 편으로 이어 붙일 수 있어요. 이 화면을 떠나도 계속 만들어요.') : null,
+        !running ? h('button', { class: 'btn small ghost', onclick: busy(() => removeJobs(list, done.length > 0)) }, '모두 삭제') : null));
   }
   function drawJobs() {
     const jobs = (st.info?.jobs || []).filter((j) => j.kind !== 'image');
-    clear(jobsBox).append(...(jobs.length ? jobs.map(jobRow) : [h('div', { class: 'empty' }, '아직 만든 영상이 없어요.')]));
+    const groups = [];
+    const at = {};
+    for (const j of jobs) {
+      const k = j.grp || j.id;
+      if (!(k in at)) { at[k] = groups.length; groups.push([]); }
+      groups[at[k]].push(j);
+    }
+    groups.forEach((g) => g.sort((a, c) => (a.seq || 0) - (c.seq || 0)));
+    clear(jobsBox).append(...(groups.length ? groups.map(groupCard) : [h('div', { class: 'empty' }, '아직 만든 영상이 없어요.')]));
     clearInterval(st.poll); st.poll = null;
     if (jobs.some((j) => j.status === 'running')) st.poll = setInterval(pollJobs, 6000);
   }
   async function pollJobs() {
     if (document.hidden) return;
+    let changed = false, failed = false;
     for (const j of st.info.jobs.filter((x) => x.status === 'running' && x.kind !== 'image')) {
       try {
         const r = await api('/api/studio/jobs/' + j.id);
-        if (r.job.status !== 'running') {
-          Object.assign(j, r.job); drawJobs();
-          if (j.status === 'done') toast('움직이는 사진이 완성됐어요.');
-          else { if (j.label === 'free') { if (st.info.free) st.info.free.left += 1; } else st.info.paid.balance += st.info.paid.cost; drawPaid(); drawImage(); }
-        }
+        if (r.job.status !== 'running') { Object.assign(j, r.job); changed = true; if (j.status === 'failed') failed = true; }
       } catch { /* try again next tick */ }
     }
+    if (!changed) return;
+    if (failed) return reloadInfo(); // credits and the free quota come back: read them again
+    drawJobs();
+    if (!st.info.jobs.some((x) => x.status === 'running' && x.kind !== 'image')) toast('AI 영상이 완성됐어요.');
   }
   const wallet = (cost) => {
     const p = st.info.paid, has = p.balance >= cost;
@@ -489,54 +494,90 @@ export async function studio(el, route) {
     return `${d.getDate() !== new Date().getDate() ? '내일 ' : ''}${hh < 12 ? '오전' : '오후'} ${hh % 12 || 12}:${mm}`;
   };
   function drawPaid() {
-    if (!st.info || st.vtab === 'memory') return;
+    if (!st.info) return;
     const p = st.info.paid, fr = st.info.free || { enabled: false, left: 0, per_day: 1 };
     const free = st.vtab === 'free';
+    const max = (st.info.max_photos || {})[free ? 'free' : 'paid'] || (free ? 3 : 5);
+    if (vid.photos.length > max) { vid.photos = vid.photos.slice(0, max); toast(`${free ? '무료 영상' : '크레딧 영상'}은 사진 ${max}장까지예요. 앞의 ${max}장만 남겼어요.`); }
+    const n = Math.max(1, vid.photos.length), cost = p.cost ?? 150, total = cost * n;
     const head = free
-      ? h('p', { class: 'studio-lead' }, `${b.name} 사진 한 장이 방긋 웃거나 손을 꼼지락거리는 5초 영상이 돼요. 하루 ${fr.per_day}번은 무료예요.`)
-      : h('p', { class: 'studio-lead' }, `무료 영상보다 한 단계 위 모델로, 화질도 더 선명하게(720p) 만들어요. 움직임이 더 자연스럽고 얼굴이 더 또렷해요. 영상 1개에 ${p.cost ?? 150} 크레딧을 쓰고, 만들지 못하면 돌려드려요.`);
+      ? h('p', { class: 'studio-lead' }, `${b.name} 사진을 AI가 5초 영상으로 움직여요. 여러 장을 고르면 장마다 5초씩 만들어 한 편으로 이어 붙일 수 있어요. 하루 한 번, 사진 ${max}장까지 무료예요.`)
+      : h('p', { class: 'studio-lead' }, `무료보다 한 단계 위 모델로 더 선명하게(720p), 움직임도 더 자연스럽게 만들어요. 사진 한 장에 ${cost} 크레딧(최대 ${max}장), 만들지 못한 장은 돌려드려요.`);
     const enabled = free ? fr.enabled : p.enabled;
     if (!enabled) { clear(paidBox).append(head, h('div', { class: 'card' }, h('b', null, '준비 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, '곧 열어요.'))); return; }
-    if (p.helper) { clear(paidBox).append(head, h('div', { class: 'card muted' }, '움직이는 사진은 가족(보호자)만 만들 수 있어요. 만든 영상은 아래에서 볼 수 있어요.')); return; }
-    const has = free ? fr.left > 0 : p.balance >= p.cost;
+    if (p.helper) { clear(paidBox).append(head, h('div', { class: 'card muted' }, 'AI 영상은 가족(보호자)만 만들 수 있어요. 만든 영상은 아래에서 볼 수 있어요.')); return; }
+    const has = free ? fr.left > 0 : p.balance >= total;
     const quota = h('div', { class: 'studio-wallet' },
       h('div', null, h('small', null, '오늘 남은 무료 영상'), h('b', { class: 'num' }, `${fr.left} / ${fr.per_day}`)),
-      has ? h('small', { class: 'muted' }, '기본 화질(480p) · 5초') : h('small', { class: 'muted' }, `${nextFree(fr.next_at)}부터 다시 무료`));
-    const prev = h('button', { type: 'button', class: 'studio-pick', onclick: busy(async () => {
-      const [f] = await pickMany('image/*', false); if (!f) return;
-      const up = await uploadImage(f, 'image', 1280);
-      photo = { id: up.id, thumb: URL.createObjectURL(f) }; drawPaid();
-    }) }, photo ? h('img', { src: photo.thumb, alt: '고른 사진' }) : h('span', null, icon('image'), h('b', null, '사진 고르기'), h('small', null, '얼굴이 잘 보이는 사진 한 장')));
-    const consent = h('input', { type: 'checkbox', id: 'studio-consent', onchange: (e) => { agreed = e.target.checked; } });
-    consent.checked = agreed;
-    const motions = h('div', { class: 'studio-chips' }, ...st.info.motions.map((m) => h('button', {
-      type: 'button', class: 'chip' + (m.key === motionKey ? ' on' : ''), 'aria-pressed': String(m.key === motionKey),
-      onclick: () => { motionKey = m.key; drawPaid(); } }, m.label)));
-    const used = free && !has ? h('div', { class: 'card studio-upsell' },
-      h('b', null, '오늘 무료 영상을 만들었어요'),
-      h('p', { class: 'muted' }, `${nextFree(fr.next_at)}부터 다시 무료로 만들 수 있어요. 지금 더 만들고 싶다면 크레딧 영상으로 만들어 보세요.`),
-      h('div', { class: 'row', style: { gap: '8px' } },
-        h('button', { class: 'btn small primary', onclick: () => setVTab('paid') }, '크레딧 영상 보기'),
-        h('button', { class: 'btn small ghost', onclick: () => setVTab('memory') }, '사진 모아 만들기'))) : null;
-    if (used) { clear(paidBox).append(head, quota, used); return; }
-    clear(paidBox).append(head, free ? quota : wallet(p.cost), h('div', { class: 'card', style: { marginTop: '12px' } },
-      prev,
-      h('div', { class: 'studio-sec' }, h('b', null, '어떻게 움직일까요'), motions),
+      fr.left > 0 ? h('small', { class: 'muted' }, `기본 화질(480p) · 사진 ${max}장까지`) : h('small', { class: 'muted' }, `${nextFree(fr.next_at)}부터 다시 무료`));
+    if (free && !has) {
+      clear(paidBox).append(head, quota, h('div', { class: 'card studio-upsell' },
+        h('b', null, '오늘 무료 영상을 만들었어요'),
+        h('p', { class: 'muted' }, `${nextFree(fr.next_at)}부터 다시 무료로 만들 수 있어요. 지금 더 만들고 싶다면 크레딧 영상으로 만들어 보세요.`),
+        h('button', { class: 'btn small primary', onclick: () => setVTab('paid') }, '크레딧 영상 보기')));
+      return;
+    }
+    // 1. photos
+    const photos = h('div', { class: 'studio-refs vids' },
+      ...vid.photos.map((ph, i) => h('div', { class: 'studio-ref' }, h('img', { src: ph.thumb, alt: `${i + 1}번째 사진` }), h('span', { class: 'n' }, String(i + 1)),
+        h('button', { type: 'button', 'aria-label': `${i + 1}번째 사진 빼기`, onclick: () => { vid.photos.splice(i, 1); drawPaid(); } }, '×'))),
+      vid.photos.length < max ? h('button', { type: 'button', class: 'studio-ref add' + (vid.photos.length ? '' : ' first'), onclick: busy(async () => {
+        const files = (await pickMany('image/*', true)).slice(0, max - vid.photos.length);
+        for (const f of files) {
+          const up = await uploadImage(f, 'image', 1280);
+          vid.photos.push({ id: up.id, thumb: URL.createObjectURL(f) });
+        }
+        drawPaid();
+      }) }, icon('plus'), vid.photos.length ? null : h('span', null, '사진 고르기')) : null);
+    // 2. template or own words
+    const modeSeg = h('div', { class: 'studio-modes', role: 'tablist' }, ...[['template', '템플릿', '골라서 바로 만들기'], ['prompt', '직접 적기', '원하는 장면을 글로']].map(([k, l, s2]) => h('button', {
+      type: 'button', role: 'tab', 'aria-selected': String(vid.mode === k), class: vid.mode === k ? 'on' : '', onclick: () => { vid.mode = k; drawPaid(); },
+    }, h('b', null, l), h('small', null, s2))));
+    let modeBody;
+    if (vid.mode === 'template') {
+      modeBody = h('div', { class: 'studio-themes' }, ...(st.info.templates || []).map((t) => h('button', {
+        type: 'button', class: 'studio-theme' + (vid.tpl === t.key ? ' on' : ''), 'aria-pressed': String(vid.tpl === t.key), onclick: () => { vid.tpl = t.key; drawPaid(); },
+      }, h('b', null, t.label), h('small', null, t.hint))));
+    } else {
+      const count = h('small', { class: 'muted' }, `${vid.prompt.length}/200`);
+      const ta = h('textarea', { rows: 3, maxlength: 200, placeholder: '예: 비눗방울이 날아다니고 아기가 신기하게 바라봐요', oninput: (e) => { vid.prompt = e.target.value; count.textContent = `${e.target.value.length}/200`; } });
+      ta.value = vid.prompt;
+      modeBody = h('div', null,
+        h('label', { class: 'field' }, h('span', null, '어떤 영상으로 만들까요'), ta, count),
+        h('div', { class: 'studio-chips' }, ...V_EXAMPLES.map((x) => h('button', { type: 'button', class: 'chip', onclick: () => { vid.prompt = x; drawPaid(); } }, x))),
+        h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 0 0' } }, '얼굴은 사진 그대로 두고, 적은 대로 움직임과 배경을 만들어요. 사진이 여러 장이면 장마다 같은 장면으로 만들어요.'));
+    }
+    const consent = h('input', { type: 'checkbox', id: 'studio-consent', onchange: (e) => { vid.agreed = e.target.checked; } });
+    consent.checked = vid.agreed;
+    const label = free
+      ? `무료로 영상 만들기${vid.photos.length > 1 ? ` · ${vid.photos.length}장` : ''}`
+      : has ? `${total.toLocaleString('ko-KR')} 크레딧으로 만들기${vid.photos.length > 1 ? ` · ${vid.photos.length}장` : ''}` : '크레딧을 충전해 주세요';
+    clear(paidBox).append(head, free ? quota : wallet(total), h('div', { class: 'card studio-maker', style: { marginTop: '12px' } },
+      h('div', { class: 'studio-step' }, h('i', null, '1'), h('b', null, `사진 (${vid.photos.length}/${max})`)),
+      h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '0 0 8px' } }, '얼굴이 잘 보이는 사진일수록 자연스러워요. 고른 순서대로 이어져요.'),
+      photos,
+      h('div', { class: 'studio-step' }, h('i', null, '2'), h('b', null, '어떻게 만들까요')), modeSeg, h('div', { class: 'studio-mode-body' }, modeBody),
       h('label', { class: 'studio-consent', for: 'studio-consent' }, consent,
-        h('span', null, '영상을 만들기 위해 이 사진을 외부 영상 서비스(BytePlus Seedance, 싱가포르)로 보내는 데 보호자로서 동의해요. 만든 영상에는 AI로 만든 영상이라는 표시가 들어가요.')),
+        h('span', null, '영상을 만들기 위해 고른 사진을 외부 영상 서비스(BytePlus Seedance, 싱가포르)로 보내는 데 보호자로서 동의해요. 다른 사람이 나온 사진은 그 사람도 동의한 사진만 써 주세요. 만든 영상에는 AI로 만든 영상이라는 표시가 들어가요.')),
       h('button', { class: 'btn primary block studio-cta', onclick: busy(async () => {
-        if (!has) throw new Error(`크레딧이 부족해요. 영상 1개에 ${p.cost} 크레딧이 필요해요.`);
-        if (!photo) throw new Error('사진을 먼저 골라 주세요.');
+        if (!free && !has) { location.hash = '#credits'; throw new Error(`크레딧이 부족해요. 사진 ${n}장이면 ${total} 크레딧이 필요해요.`); }
+        if (!vid.photos.length) throw new Error('사진을 한 장 이상 골라 주세요.');
+        if (vid.mode === 'prompt' && vid.prompt.trim().length < 2) throw new Error('어떤 영상으로 만들지 적어 주세요.');
         if (!consent.checked) throw new Error('사진을 보내는 데 동의해 주세요.');
         let r;
         try {
-          r = await api('/api/studio/jobs', { body: { baby_id: b.id, photo_id: photo.id, motion: motionKey, consent: true, tier: free ? 'free' : 'paid' } });
-        } catch (e) { if (free && e.status === 429) await reloadInfo(); throw e; }
-        st.info.jobs.unshift(r.job);
-        if (free) { fr.left = Math.max(0, fr.left - 1); if (!fr.left) fr.next_at = Date.now() + 86400000; } else p.balance -= p.cost;
-        photo = null; agreed = false; drawPaid(); drawJobs();
-        toast('만들기 시작했어요. 보통 1~2분 걸리고, 이 화면을 떠나도 계속 만들어요.');
-      }) }, free ? '무료로 영상 만들기' : has ? `${p.cost} 크레딧으로 영상 만들기` : '크레딧을 충전해 주세요')));
+          r = await withWait('영상 만들기를 시작하는 중', async () => api('/api/studio/jobs', { body: {
+            baby_id: b.id, photo_ids: vid.photos.map((x) => x.id), mode: vid.mode, template: vid.tpl, prompt: vid.mode === 'prompt' ? vid.prompt.trim() : '', consent: true, tier: free ? 'free' : 'paid',
+          } }), { sub: vid.photos.length > 1 ? `사진 ${vid.photos.length}장을 차례로 보내고 있어요.` : '사진을 보내고 있어요.' });
+        } catch (e) { if (e.status === 429 || e.status === 402) await reloadInfo(); throw e; }
+        if (!r) return;
+        st.info.jobs.unshift(...r.jobs);
+        if (free) { fr.left = Math.max(0, fr.left - 1); if (!fr.left) fr.next_at = Date.now() + 86400000; } else p.balance -= cost * r.jobs.length;
+        if (r.skipped) toast(r.skipped, true);
+        vid.photos = []; vid.agreed = false; drawPaid(); drawJobs();
+        toast(r.jobs.length > 1 ? `${r.jobs.length}개 영상을 만들기 시작했어요. 다 되면 한 편으로 이어 붙일 수 있어요.` : '만들기 시작했어요. 보통 1~2분 걸리고, 이 화면을 떠나도 계속 만들어요.');
+        jobsBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }) }, label)));
   }
 
   const paidView = () => h('div', null, paidBox, h('div', { class: 'sec-h' }, h('h3', null, '만든 영상')), jobsBox,
@@ -643,7 +684,12 @@ export async function studio(el, route) {
         if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: `${b.name} · ${j.label}` }).catch(() => {});
         else toast('이 휴대폰에서는 공유할 수 없어요. 저장한 뒤 보내 주세요.');
       }) }, '공유') : null,
-      h('button', { class: 'btn', onclick: busy(async () => { await addImageUrl(j.image); close?.(); setTab('video'); setVTab('memory'); toast('추억 영상에 넣었어요.'); }) }, '추억 영상에 넣기'),
+      h('button', { class: 'btn', onclick: busy(async () => {
+        const blob = await (await fetch(j.image)).blob();
+        const up = await uploadImage(blob, 'image', 1280);
+        vid.photos.push({ id: up.id, thumb: URL.createObjectURL(blob) });
+        close?.(); setTab('video'); toast('AI 영상의 사진으로 넣었어요.');
+      }) }, '영상으로 만들기'),
       h('button', { class: 'btn', onclick: busy(async () => {
         const blob = await (await fetch(j.image)).blob();
         const [up, d] = await Promise.all([uploadImage(blob, 'image', 1600), imageDims(blob)]);
@@ -688,20 +734,19 @@ export async function studio(el, route) {
   const vbody = h('div', { style: { marginTop: '12px' } });
   function setVTab(t) {
     st.vtab = t;
-    clear(vtabs).append(...[['free', '무료 영상'], ['paid', '크레딧 영상'], ['memory', '사진 모아 만들기']].map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), class: k === t ? 'on' : '', onclick: () => setVTab(k) }, l)));
-    clear(vbody).append(t === 'memory' ? freeView() : paidView()); drawPaid();
+    clear(vtabs).append(...[['free', '무료 영상'], ['paid', '크레딧 영상 · 고화질']].map(([k, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), class: k === t ? 'on' : '', onclick: () => setVTab(k) }, l)));
+    clear(vbody).append(paidView()); drawPaid();
   }
   function setTab(t) {
     st.tab = t;
     history.replaceState(null, '', t === 'image' ? '#studio/image' : '#studio');
-    clear(tabs).append(...[['video', 'AI 영상', '사진 한 장이 5초 영상으로'], ['image', 'AI 이미지', '테마 · 가족 더하기 · 말로 바꾸기']].map(([k, l, s]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), class: k === t ? 'on' : '', onclick: () => setTab(k) }, h('b', null, l), h('small', null, s))));
+    clear(tabs).append(...[['video', 'AI 영상', '사진 여러 장 · 템플릿 · 직접 적기'], ['image', 'AI 이미지', '테마 · 가족 더하기 · 말로 바꾸기']].map(([k, l, s]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === t), class: k === t ? 'on' : '', onclick: () => setTab(k) }, h('b', null, l), h('small', null, s))));
     clear(body).append(t === 'video' ? h('div', null, vtabs, vbody) : imageView());
   }
 
   el.append(homeBar('studio'),
     h('div', { class: 'studio-hero' }, h('h2', null, 'AI 스튜디오'), h('p', null, `${b.name} 사진으로 영상과 이미지를 만들어요.`)),
     tabs, h('div', { style: { marginTop: '14px' } }, body));
-  drawGrid();
   setVTab('free');
   setTab(st.tab);
   async function reloadInfo() {
@@ -712,6 +757,6 @@ export async function studio(el, route) {
   return () => {
     st.abort?.abort(); clearInterval(st.poll);
     if (st.url) URL.revokeObjectURL(st.url);
-    st.items.forEach((it) => { it.bmp?.close?.(); if (it.thumb) URL.revokeObjectURL(it.thumb); });
+    vid.photos.forEach((ph) => URL.revokeObjectURL(ph.thumb));
   };
 }

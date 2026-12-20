@@ -8,8 +8,8 @@
 //! and served through a signed URL that supports Range requests (iOS Safari needs them for <video>).
 //! The free video is the same Seedance task on the cheapest model (SEEDANCE_FREE_MODEL, 1.0 Pro Fast, 480p 5 s,
 //! about $0.05 each), with no credits but STUDIO_FREE_DAILY per family a day (failed ones do not count) and a
-//! STUDIO_FREE_ALL daily cap overall. The photo slideshow (photos + captions + the child's voice) still runs
-//! entirely on the phone: studio.js.
+//! STUDIO_FREE_ALL daily cap overall. Several photos in one request become one clip each (same template or the
+//! parent's own words), grouped by the grp column; the phone joins them into one video with captions and the child's voice.
 use crate::ctx::{baby, Cx, User};
 use crate::util::*;
 use crate::{a, credits, crypto, db, media};
@@ -54,7 +54,8 @@ fn out(cx: &Cx, r: &Value) -> Value {
     let done = s(r, "status") == "done";
     json!({
         "id": id, "baby_id": s(r, "baby_id"), "motion": s(r, "motion"),
-        "motion_label": motion(&s(r, "motion")).map(|m| m.1).unwrap_or(""),
+        "motion_label": template(&s(r, "motion")).map(|m| m.1).or_else(|| motion(&s(r, "motion")).map(|m| m.1)).unwrap_or(if s(r, "tpl") == "prompt" { "직접 적은 장면" } else { "" }),
+        "grp": r.get("grp"), "seq": i(r, "seq"), "tpl": r.get("tpl"), "style": template(&s(r, "tpl")).map(|t| t.4).unwrap_or("full"),
         "status": s(r, "status"), "error": r.get("error"), "created_at": i(r, "created_at"),
         "photo": media::url(cx, &s(r, "photo_id")),
         "video": if done && kind_of(r) == "video" { Value::String(video_url(cx, &id)) } else { Value::Null },
@@ -80,6 +81,8 @@ pub async fn get(cx: &Cx, u: &User, q: Value) -> R<Response> {
         "paid": { "enabled": key(cx).is_some(), "balance": credits::balance(cx, &fid).await?, "cost": credits::cost("studio_video"), "image_cost": credits::cost("studio_image"), "helper": u.is_helper(), "pay": credits::pay_on(cx) },
         "free": { "enabled": key(cx).is_some() && per_day > 0, "per_day": per_day, "left": (per_day - used).max(0), "next_at": next },
         "motions": MOTIONS.iter().map(|m| json!({ "key": m.0, "label": m.1 })).collect::<Vec<_>>(),
+        "templates": TEMPLATES.iter().map(|m| json!({ "key": m.0, "label": m.1, "hint": m.2, "style": m.4 })).collect::<Vec<_>>(),
+        "max_photos": { "free": max_photos(cx, true), "paid": max_photos(cx, false) },
         "themes": THEMES.iter().map(|m| json!({ "key": m.0, "label": m.1, "hint": m.3 })).collect::<Vec<_>>(),
         "who": WHO.iter().map(|m| json!({ "key": m.0, "label": m.1 })).collect::<Vec<_>>(),
         "poses": POSES.iter().map(|m| json!({ "key": m.0, "label": m.1 })).collect::<Vec<_>>(),
@@ -93,7 +96,7 @@ fn free_per_day(cx: &Cx) -> i64 {
 }
 /// Free videos this family started in the last 24 hours that did not fail.
 async fn free_used(cx: &Cx, fid: &str) -> R<i64> {
-    let r = db::one(&cx.db, "SELECT COUNT(*) AS n FROM studio_jobs WHERE family_id = ?1 AND kind = 'video' AND label = 'free' AND status != 'failed' AND created_at > ?2", a![fid, now() - DAY]).await?;
+    let r = db::one(&cx.db, "SELECT COUNT(DISTINCT COALESCE(grp, id)) AS n FROM studio_jobs WHERE family_id = ?1 AND kind = 'video' AND label = 'free' AND status != 'failed' AND created_at > ?2", a![fid, now() - DAY]).await?;
     Ok(r.map(|r| i(&r, "n")).unwrap_or(0))
 }
 /// When this family's next free video opens up (ms), if today's are used.
@@ -102,10 +105,63 @@ async fn free_next(cx: &Cx, fid: &str) -> R<Option<i64>> {
     Ok(r.map(|r| i(&r, "t")).filter(|t| *t > 0).map(|t| t + DAY))
 }
 
+/// AI 영상 templates: (key, label, one-line description, the motion for each photo in turn (cycled), how the phone
+/// finishes several clips: style for the joined video). Every motion keeps the faces as they are.
+pub const TEMPLATES: [(&str, &str, &str, &[&str], &str); 8] = [
+    ("smile", "방긋 웃음 모음", "사진마다 방긋 웃고 손을 꼼지락", &[
+        "The baby smiles softly and blinks, small natural movements, warm soft light. The camera stays still.",
+        "The baby happily moves its little hands and smiles, small natural movements, warm soft light. The camera stays still.",
+    ], "full"),
+    ("grow", "쑥쑥 성장 앨범", "자라는 모습을 필름처럼 천천히", &[
+        "The camera slowly and gently moves closer. The baby moves only a little and naturally. Soft nostalgic film light.",
+        "The baby slowly looks around with curious eyes, small natural head movement, soft nostalgic light. Gentle slow camera drift.",
+    ], "film"),
+    ("birthday", "생일 축하", "풍선과 반짝이는 꽃가루 속 축하", &[
+        "Soft pastel balloons float gently in the background and a few sparkles of confetti drift down while the baby smiles. Warm festive light, slow gentle camera.",
+    ], "album"),
+    ("dream", "꿈나라 자장자장", "새근새근 자는 모습에 은은한 별빛", &[
+        "The sleeping baby breathes peacefully, very slight natural movement. Tiny soft starlights twinkle gently in a dim, calm room. The camera stays still.",
+    ], "album"),
+    ("outing", "봄바람 나들이", "살랑이는 바람과 햇살", &[
+        "A gentle breeze softly moves the hair and clothes, leaves sway in warm sunlight, the baby looks around happily. Slow gentle camera.",
+    ], "full"),
+    ("snow", "겨울 동화", "포근하게 내리는 눈송이", &[
+        "Soft snowflakes fall gently around, the scene feels warm and cozy, the baby moves a little and naturally. Slow gentle camera.",
+    ], "film"),
+    ("family", "가족과 함께", "사진 속 가족이 다정하게 움직여요", &[
+        "The people in the photo smile warmly and lean slightly closer to each other, small natural movements. The camera slowly moves closer.",
+    ], "album"),
+    ("hello", "안녕! 인사하기", "카메라를 보며 손 흔들기", &[
+        "The baby looks at the camera and gently waves a little hand, small natural movements, bright soft light. The camera stays still.",
+    ], "full"),
+];
+const KEEP_V: &str = "Keep every face, identity and expression exactly as in the original photo; natural, gentle and wholesome; everyone stays fully clothed.";
+fn template(key: &str) -> Option<(&'static str, &'static str, &'static str, &'static [&'static str], &'static str)> {
+    TEMPLATES.iter().copied().find(|t| t.0 == key)
+}
+/// How many photos one request may take (free / credits).
+fn max_photos(cx: &Cx, free: bool) -> usize {
+    let (k, d) = if free { ("STUDIO_FREE_PHOTOS", 3) } else { ("STUDIO_MAX_PHOTOS", 5) };
+    cx.var(k).and_then(|x| x.parse().ok()).unwrap_or(d)
+}
+
+/// The parent's own words -> one short English motion instruction for the video model ("REFUSE" when unsafe).
+async fn video_prompt(cx: &Cx, text: &str) -> R<String> {
+    let sys = "Rewrite the parent's wish for a short video made from a family photo as one concrete English instruction for an image-to-video model: what moves, how, and the camera. Keep it gentle and natural, at most 60 words. Output only the instruction, no quotes. If the wish is unsafe, violent or sexual, or asks to change who the people are, output exactly: REFUSE";
+    let t = match crate::ai::chat(cx, "studio_prompt", sys, vec![json!({ "role": "user", "content": text })], 160, false).await {
+        Ok(t) if !t.trim().is_empty() && t.trim().len() < 600 => t.trim().trim_matches('"').to_string(),
+        _ => text.to_string(),
+    };
+    if t.contains("REFUSE") {
+        return Err(bad("이 내용으로는 영상을 만들 수 없어요. 다른 장면으로 적어 주세요."));
+    }
+    Ok(t)
+}
+
 pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     u.no_helper()?;
     let Some(k) = key(cx) else {
-        return Err(AppErr::Http(503, "움직이는 사진은 아직 준비 중이에요.".into()));
+        return Err(AppErr::Http(503, "AI 영상은 아직 준비 중이에요.".into()));
     };
     if !b(&body, "consent") {
         return Err(bad("사진을 외부 영상 서비스로 보내는 데 동의해 주세요."));
@@ -113,69 +169,125 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let bb = baby(cx, u, os(&body, "baby_id")).await?;
     let fid = u.family()?.to_string();
     let free = s(&body, "tier") == "free";
-    let m = motion(&s(&body, "motion")).ok_or_else(|| bad("움직임을 골라 주세요."))?;
+    // photos: photo_ids (in order), or the older single photo_id
+    let mut pids: Vec<String> = body.get("photo_ids").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+    if pids.is_empty() {
+        pids.push(need(&body, "photo_id", "사진")?);
+    }
+    pids.dedup();
+    let max = max_photos(cx, free);
+    if pids.len() > max {
+        return Err(bad(&format!("{}은 사진 {max}장까지 넣을 수 있어요.", if free { "무료 영상" } else { "크레딧 영상" })));
+    }
+    let n = pids.len() as i64;
+    // what moves: a template, the parent's own words, or (older clients) one fixed motion
+    let tkey = s(&body, "template");
+    let (tpl, label, prompts): (String, String, Vec<String>) = if s(&body, "mode") == "prompt" {
+        let p = clip(s(&body, "prompt").trim(), 200);
+        if p.chars().count() < 2 {
+            return Err(bad("어떤 영상으로 만들지 적어 주세요."));
+        }
+        let en = video_prompt(cx, &p).await?;
+        ("prompt".into(), p, vec![en])
+    } else if let Some(t) = template(&tkey) {
+        (t.0.into(), t.1.into(), t.3.iter().map(|x| x.to_string()).collect())
+    } else {
+        let m = motion(&s(&body, "motion")).ok_or_else(|| bad("템플릿을 골라 주세요."))?;
+        (m.0.into(), m.1.into(), vec![m.2.to_string()])
+    };
     let daily: i64 = cx.var("STUDIO_DAILY").and_then(|x| x.parse().ok()).unwrap_or(50);
     let free_all: i64 = cx.var("STUDIO_FREE_ALL").and_then(|x| x.parse().ok()).unwrap_or(300);
     if free && free_used(cx, &fid).await? >= free_per_day(cx) {
-        return Err(AppErr::Http(429, "오늘 무료 영상은 이미 만들었어요. 내일 다시 만들 수 있어요. 지금 더 만들려면 고화질(크레딧)로 만들어 보세요.".into()));
+        return Err(AppErr::Http(429, "오늘 무료 영상은 이미 만들었어요. 내일 다시 만들 수 있어요. 지금 더 만들려면 크레딧 영상으로 만들어 보세요.".into()));
+    }
+    let cost = credits::cost("studio_video");
+    if !free && credits::balance(cx, &fid).await? < cost * n {
+        return Err(AppErr::Http(402, format!("크레딧이 부족해요. 사진 {n}장이면 {} 크레딧이 필요해요.", cost * n)));
     }
     let (all_key, all_max) = if free { ("studio:free", free_all) } else { ("studio:all", daily) };
-    if !db::rate_ok(&cx.db, all_key, all_max, DAY).await? || !db::rate_ok(&cx.db, &format!("studio:{}", u.id), 10, HOUR).await? {
+    // one request counts once per user, each clip once against the overall daily cap
+    if !db::rate_ok(&cx.db, &format!("studio:{}", u.id), 10, HOUR).await? {
         return Err(AppErr::Http(429, "지금은 영상을 만드는 분이 많아요. 잠시 후 다시 해 주세요.".into()));
     }
-    let pid = need(&body, "photo_id", "사진")?;
-    let (img, mime) = media::load(cx, u, &pid).await?;
-    if !mime.starts_with("image/") {
-        return Err(bad("사진만 영상으로 만들 수 있어요."));
-    }
-    // take the credits (atomically); they come back if the provider refuses or the video fails
-    let id = uid();
-    let spent = if free { 0 } else { credits::spend(cx, &fid, &u.id, "studio_video", &id).await? };
-    let req = json!({
-        "model": if free {
-            cx.var("SEEDANCE_FREE_MODEL").unwrap_or_else(|| "seedance-1-0-pro-fast-251015".into())
-        } else {
-            // not 2.x: Seedance 2.x refuses any input photo with a real human face, i.e. every baby photo
-            cx.var("SEEDANCE_PAID_MODEL").unwrap_or_else(|| "seedance-1-0-pro-250528".into())
-        },
-        "content": [
-            { "type": "text", "text": m.2 },
-            { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", b64(&img)) } }
-        ],
-        "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": 5, "watermark": true,
-        "safety_identifier": hex(&crypto::hmac(cx.jwt_secret().as_bytes(), u.id.as_bytes()))[..32].to_string(),
-    });
-    let auth = format!("Bearer {k}");
-    let (st, v) = crate::net::json(Method::Post, &format!("{}/contents/generations/tasks", base(cx)), &[("authorization", &auth)], Some(&req)).await?;
-    let task = s(&v, "id");
-    if st >= 300 || task.is_empty() {
-        worker::console_error!("seedance create {st}: {}", clip(&v.to_string(), 300));
-        // keep the provider's error code (no photo, no key) so a refusal can be looked up later
-        let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("").to_string();
-        db::audit(&cx.db, &u.id, "studio.create_failed", &id, &format!("{st} {}", clip(&code, 120))).await?;
-        if spent > 0 {
-            credits::add(cx, &fid, &u.id, spent, "refund", "studio_video", &id, "움직이는 사진 요청 실패로 돌려받음").await?;
+    for _ in 0..n {
+        if !db::rate_ok(&cx.db, all_key, all_max, DAY).await? {
+            return Err(AppErr::Http(429, "지금은 영상을 만드는 분이 많아요. 잠시 후 다시 해 주세요.".into()));
         }
-        let back = if spent > 0 { " 크레딧은 돌려드렸어요." } else { "" };
-        let msg = if code.contains("Sensitive") || code.contains("Privacy") || code.contains("Risk") {
-            format!("이 사진으로는 영상을 만들 수 없었어요. 다른 사진으로 해 보세요.{back}")
-        } else if code.contains("ModelNotOpen") || code.contains("NotFound") || st == 401 || st == 403 {
-            format!("영상 서비스 준비가 아직 끝나지 않았어요. 잠시 후 다시 해 주세요.{back}")
-        } else {
-            format!("영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.{back}")
-        };
-        return Err(AppErr::Http(502, msg));
     }
-    let t = now();
-    db::run(
-        &cx.db,
-        "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at, kind, label) VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8,'video',?10)",
-        a![id.clone(), fid, s(&bb, "id"), u.id.clone(), pid, m.0, task, t, spent, if free { "free" } else { "hd" }],
-    )
-    .await?;
-    db::audit(&cx.db, &u.id, if free { "studio.create_free" } else { "studio.create" }, &id, m.0).await?;
-    let r = mine(cx, u, &id).await?;
-    ok(json!({ "job": out(cx, &r) }))
+    // read every photo first, so a bad one stops the request before anything is spent
+    let mut photos = vec![];
+    for pid in &pids {
+        let (img, mime) = media::load(cx, u, pid).await?;
+        if !mime.starts_with("image/") {
+            return Err(bad("사진만 영상으로 만들 수 있어요."));
+        }
+        photos.push((pid.clone(), img, mime));
+    }
+    let grp = uid();
+    let model = if free {
+        cx.var("SEEDANCE_FREE_MODEL").unwrap_or_else(|| "seedance-1-0-pro-fast-251015".into())
+    } else {
+        // not 2.x: Seedance 2.x refuses any input photo with a real human face, i.e. every baby photo
+        cx.var("SEEDANCE_PAID_MODEL").unwrap_or_else(|| "seedance-1-0-pro-250528".into())
+    };
+    let safety = hex(&crypto::hmac(cx.jwt_secret().as_bytes(), u.id.as_bytes()))[..32].to_string();
+    let auth = format!("Bearer {k}");
+    let mut made = vec![];
+    let mut last_err: Option<String> = None;
+    for (seq, (pid, img, mime)) in photos.into_iter().enumerate() {
+        let id = uid();
+        // take the credits (atomically); they come back if the provider refuses or the video fails
+        let spent = if free { 0 } else { credits::spend(cx, &fid, &u.id, "studio_video", &id).await? };
+        let text = format!("{} {KEEP_V}", prompts[seq % prompts.len()]);
+        let req = json!({
+            "model": model,
+            "content": [
+                { "type": "text", "text": text },
+                { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", b64(&img)) } }
+            ],
+            "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": 5, "watermark": true,
+            "safety_identifier": safety,
+        });
+        let (st, v) = crate::net::json(Method::Post, &format!("{}/contents/generations/tasks", base(cx)), &[("authorization", &auth)], Some(&req)).await?;
+        let task = s(&v, "id");
+        if st >= 300 || task.is_empty() {
+            worker::console_error!("seedance create {st}: {}", clip(&v.to_string(), 300));
+            // keep the provider's error code (no photo, no key) so a refusal can be looked up later
+            let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("").to_string();
+            db::audit(&cx.db, &u.id, "studio.create_failed", &id, &format!("{st} {}", clip(&code, 120))).await?;
+            if spent > 0 {
+                credits::add(cx, &fid, &u.id, spent, "refund", "studio_video", &id, "AI 영상 요청 실패로 돌려받음").await?;
+            }
+            let back = if spent > 0 { " 크레딧은 돌려드렸어요." } else { "" };
+            let which = if n > 1 { format!("{}번째 사진으로는 ", seq + 1) } else { "이 사진으로는 ".into() };
+            last_err = Some(if code.contains("Sensitive") || code.contains("Privacy") || code.contains("Risk") {
+                format!("{which}영상을 만들 수 없었어요. 다른 사진으로 해 보세요.{back}")
+            } else if code.contains("ModelNotOpen") || code.contains("NotFound") || st == 401 || st == 403 {
+                format!("영상 서비스 준비가 아직 끝나지 않았어요. 잠시 후 다시 해 주세요.{back}")
+            } else {
+                format!("영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.{back}")
+            });
+            continue;
+        }
+        let t = now();
+        db::run(
+            &cx.db,
+            "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at, kind, label, prompt, grp, seq, tpl)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8,'video',?10,?11,?12,?13,?14)",
+            a![id.clone(), fid.clone(), s(&bb, "id"), u.id.clone(), pid, tpl.clone(), task, t, spent, if free { "free" } else { "hd" }, label.clone(), grp.clone(), seq as i64, tpl.clone()],
+        )
+        .await?;
+        made.push(id);
+    }
+    if made.is_empty() {
+        return Err(AppErr::Http(502, last_err.unwrap_or_else(|| "영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.".into())));
+    }
+    db::audit(&cx.db, &u.id, if free { "studio.create_free" } else { "studio.create" }, &grp, &format!("{tpl} x{}", made.len())).await?;
+    let mut jobs = vec![];
+    for id in &made {
+        jobs.push(out(cx, &mine(cx, u, id).await?));
+    }
+    ok(json!({ "job": jobs[0], "jobs": jobs, "group": grp, "skipped": last_err }))
 }
 
 async fn mine(cx: &Cx, u: &User, id: &str) -> R<Value> {

@@ -952,3 +952,16 @@ button.studio-ref.add { border: 2px dashed var(--line, #dfe8e4); background: tra
 .sheet-day { font-size: 12.5px; font-weight: 800; color: var(--link); margin: 10px 2px 4px; }
 .li.dim { opacity: .55; }
 @media (max-width: 400px) { .ck-item { grid-template-columns: 22px 40px 1fr auto; } .ck-item .ck-kind { display: none; } }
+
+/* ---- v36: AI 영상 여러 장 · 묶음 결과 ---- */
+.studio-refs.vids .studio-ref { width: 84px; height: 112px; }
+.studio-refs.vids .studio-ref .n { position: absolute; left: 6px; bottom: 6px; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: rgba(0,0,0,.55); color: #fff; font: 700 12px/20px var(--font); text-align: center; }
+.studio-refs.vids button.studio-ref.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.studio-refs.vids button.studio-ref.add.first { width: 100%; height: 112px; font-weight: 700; font-size: 14px; }
+.studio-refs.vids button.studio-ref.add svg { width: 22px; height: 22px; }
+.studio-job + .studio-group, .studio-group + .studio-job, .studio-group + .studio-group { margin-top: 8px; }
+.studio-strip { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; padding-bottom: 2px; }
+.studio-clip { position: relative; flex: none; }
+.studio-clip > span { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 99px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; font-weight: 700; pointer-events: none; }
+.studio-clip.failed img { opacity: .45; }
+.studio-clip.running img { opacity: .7; }
