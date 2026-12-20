@@ -375,6 +375,176 @@ pub fn day_rows(rows: &[Value], first: i64, n: i64, t: i64) -> Vec<Value> {
     days
 }
 
+/// "HH:MM" for minutes after midnight.
+fn hm_of(m: i64) -> String {
+    let m = m.rem_euclid(1440);
+    format!("{:02}:{:02}", m / 60, m % 60)
+}
+fn median(v: &mut [i64]) -> Option<i64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_unstable();
+    Some(v[v.len() / 2])
+}
+
+/// The patterns behind the 육아 리포트 for `n` KST days from `first`: the day's rhythm by the hour, night sleep and
+/// naps, feeding gaps, stool colours, and who recorded. A day still going would pull the averages down, so today is
+/// left out unless it is the only day asked for. Rows ascending, with `recorder`.
+pub fn insight(rows: &[Value], first: i64, n: i64, t: i64) -> Value {
+    let today = kst_day(t);
+    let end = first + n - 1;
+    if n > 1 && end >= today {
+        let v = insight_to(rows, first, today - 1, t);
+        // a family that only started today still gets today's picture
+        if i(&v, "days") > 0 {
+            return v;
+        }
+    }
+    insight_to(rows, first, end, t)
+}
+fn insight_to(rows: &[Value], first: i64, last: i64, t: i64) -> Value {
+    let (ws, we) = (kst_ms(first, 0, 0), kst_ms(last + 1, 0, 0).min(t.max(kst_ms(first, 0, 0))));
+    let mut rec = std::collections::BTreeSet::new();
+    let (mut sleep_h, mut feed_h) = ([0i64; 24], [0i64; 24]);
+    let (mut night, mut nap, mut naps, mut longest) = (0i64, 0i64, 0i64, 0i64);
+    let (mut beds, mut wakes, mut feed_at): (Vec<i64>, Vec<i64>, Vec<i64>) = (vec![], vec![], vec![]);
+    let (mut formula, mut bottle_milk, mut breast, mut ml_sum, mut ml_n, mut night_feeds) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+    let mut colors: Vec<(String, i64)> = vec![];
+    let mut poo_days = std::collections::BTreeSet::new();
+    let mut fever = std::collections::BTreeSet::new();
+    let mut who: Vec<(String, i64)> = vec![];
+    let mut logs = 0i64;
+    let hour = |ms: i64| ((ms + KST) / HOUR).rem_euclid(24);
+    let minute = |ms: i64| ((ms + KST) / MIN).rem_euclid(1440);
+    for r in rows {
+        let cat = s(r, "category");
+        let v = pj(r, "value_json");
+        let at = i(r, "logged_at");
+        if cat == "SLEEP" {
+            let e = oi(r, "end_at").unwrap_or(t).min(t);
+            // a sleep nobody ended (longer than 18 hours) says nothing about the rhythm
+            if e <= at || e - at > 18 * HOUR {
+                continue;
+            }
+            let (a, z) = (at.max(ws), e.min(we));
+            if z <= a {
+                continue;
+            }
+            let mut c = a;
+            while c < z {
+                let next = (((c + KST) / HOUR + 1) * HOUR - KST).min(z);
+                sleep_h[hour(c) as usize] += next - c;
+                c = next;
+            }
+            let h0 = hour(at);
+            let mins = (z - a) / MIN;
+            if h0 >= 19 || h0 < 6 {
+                night += mins;
+            } else {
+                nap += mins;
+                naps += 1;
+            }
+            longest = longest.max((e - at) / MIN);
+            if e - at >= 2 * HOUR {
+                // bedtime 18:00–02:59 (counted from noon so that midnight does not split it), waking 04:00–10:59
+                if (ws..we).contains(&at) && (h0 >= 18 || h0 < 3) {
+                    beds.push((minute(at) + 720) % 1440);
+                }
+                if (ws..we).contains(&e) && (4..11).contains(&hour(e)) {
+                    wakes.push(minute(e));
+                }
+            }
+            if (ws..we).contains(&at) {
+                rec.insert(kst_day(at));
+            }
+        }
+        if !(ws..we).contains(&at) {
+            continue;
+        }
+        logs += 1;
+        rec.insert(kst_day(at));
+        let name = s(r, "recorder");
+        if !name.is_empty() {
+            match who.iter_mut().find(|(x, _)| *x == name) {
+                Some(w) => w.1 += 1,
+                None => who.push((name, 1)),
+            }
+        }
+        match cat.as_str() {
+            "FEEDING" => {
+                feed_h[hour(at) as usize] += 1;
+                feed_at.push(at);
+                if hour(at) < 6 {
+                    night_feeds += 1;
+                }
+                match s(&v, "kind").as_str() {
+                    "breast" => breast += 1,
+                    "breast_bottle" => bottle_milk += 1,
+                    _ => formula += 1,
+                }
+                if i(&v, "ml") > 0 {
+                    ml_sum += i(&v, "ml");
+                    ml_n += 1;
+                }
+            }
+            "DIAPER" if b(&v, "poo") => {
+                poo_days.insert(kst_day(at));
+                if let Some(c) = os(&v, "color").filter(|c| !c.is_empty()) {
+                    match colors.iter_mut().find(|(x, _)| *x == c) {
+                        Some(w) => w.1 += 1,
+                        None => colors.push((c, 1)),
+                    }
+                }
+            }
+            "TEMP" if f(&v, "c") >= 38.0 => {
+                fever.insert(kst_day(at));
+            }
+            _ => {}
+        }
+    }
+    let days = rec.len() as i64;
+    let d = days.max(1);
+    let per = |x: i64| ((x as f64 / d as f64) * 10.0).round() / 10.0;
+    let mut gaps: Vec<i64> = feed_at.windows(2).map(|w| (w[1] - w[0]) / MIN).filter(|g| (20..=360).contains(g)).collect();
+    colors.sort_by(|a, c| c.1.cmp(&a.1));
+    who.sort_by(|a, c| c.1.cmp(&a.1));
+    let watch: i64 = colors.iter().filter(|(c, _)| ["빨간색", "검은색", "흰색·회색"].contains(&c.as_str())).map(|(_, k)| *k).sum();
+    json!({
+        "days": days, "span": (last - first + 1).max(0), "logs": logs,
+        "hours": { "sleep": sleep_h.iter().map(|x| x / MIN / d).collect::<Vec<i64>>(), "feeds": feed_h.to_vec() },
+        "sleep": {
+            "night_min": night / d, "nap_min": nap / d, "naps": per(naps), "longest_min": longest,
+            "bed": median(&mut beds).map(|m| hm_of(m + 720)),
+            "wake": median(&mut wakes).map(hm_of),
+        },
+        "feed": {
+            "n": feed_at.len(), "gap_min": if gaps.len() >= 2 { median(&mut gaps) } else { None }, "night": per(night_feeds),
+            "per_ml": if ml_n > 0 { Some(((ml_sum as f64 / ml_n as f64) / 5.0).round() as i64 * 5) } else { None },
+            "formula": formula, "bottle_milk": bottle_milk, "breast": breast,
+        },
+        "diaper": {
+            "colors": colors.iter().map(|(c, k)| json!({ "color": c, "n": k })).collect::<Vec<Value>>(),
+            "no_poo_days": rec.iter().filter(|x| !poo_days.contains(x)).count(), "watch": watch,
+        },
+        "fever_days": fever.len(),
+        "who": who.iter().take(6).map(|(c, k)| json!({ "name": c, "n": k })).collect::<Vec<Value>>(),
+    })
+}
+
+/// Weight and height in the period, each next to the measurement before it (so the report can say "+300g").
+fn growth_change(rows: &[Value], from_ms: i64) -> Value {
+    // rows: newest first
+    let pick = |k: &str| -> Value {
+        let have: Vec<(f64, i64)> = rows.iter().filter_map(|r| of(&pj(r, "value_json"), k).map(|x| (x, i(r, "logged_at")))).collect();
+        match have.first() {
+            Some((x, at)) if *at >= from_ms => json!({ "now": x, "at": at, "before": have.get(1).map(|p| p.0), "before_at": have.get(1).map(|p| p.1) }),
+            _ => Value::Null,
+        }
+    };
+    json!({ "weight_kg": pick("weight_kg"), "height_cm": pick("height_cm") })
+}
+
 /// GET /api/stats?baby_id=&from=YYYY-MM-DD&to=YYYY-MM-DD (at most 62 days, not past today)
 pub async fn stats(cx: &Cx, u: &User, q: Value) -> R<Response> {
     let bb = baby(cx, u, os(&q, "baby_id")).await?;
@@ -388,11 +558,24 @@ pub async fn stats(cx: &Cx, u: &User, q: Value) -> R<Response> {
     let n = to - from + 1;
     let rows = db::all(
         &cx.db,
-        "SELECT category, value_json, logged_at, end_at FROM care_logs WHERE baby_id = ?1 AND deleted_at IS NULL AND logged_at >= ?2 AND logged_at < ?3 ORDER BY logged_at LIMIT 8000",
+        "SELECT l.category, l.value_json, l.logged_at, l.end_at, u.name AS recorder FROM care_logs l LEFT JOIN users u ON u.id = l.recorded_by
+         WHERE l.baby_id = ?1 AND l.deleted_at IS NULL AND l.logged_at >= ?2 AND l.logged_at < ?3 ORDER BY l.logged_at LIMIT 8000",
         a![s(&bb, "id"), kst_ms(from, 0, 0) - DAY, kst_ms(to + 1, 0, 0)],
     )
     .await?;
-    ok(json!({ "from": fmt_date(from), "to": fmt_date(to), "days": day_rows(&rows, from, n, now()) }))
+    let t = now();
+    let mut ins = insight(&rows, from, n, t);
+    // 성장 정보 is not shown to helpers
+    if !u.is_helper() {
+        let g = db::all(
+            &cx.db,
+            "SELECT value_json, logged_at FROM care_logs WHERE baby_id = ?1 AND category = 'GROWTH' AND deleted_at IS NULL AND logged_at < ?2 ORDER BY logged_at DESC LIMIT 12",
+            a![s(&bb, "id"), kst_ms(to + 1, 0, 0)],
+        )
+        .await?;
+        ins["growth"] = growth_change(&g, kst_ms(from, 0, 0));
+    }
+    ok(json!({ "from": fmt_date(from), "to": fmt_date(to), "days": day_rows(&rows, from, n, t), "insight": ins }))
 }
 
 pub async fn summary_value(cx: &Cx, bb: &Value, day: i64) -> R<Value> {
@@ -992,6 +1175,52 @@ mod tests {
         assert_eq!(d[1]["pump_ml"], 80);
         assert_eq!(d[2]["food_n"], 1);
         assert_eq!(d[2]["poo"], 1);
+    }
+
+    #[test]
+    fn insight_reads_the_rhythm() {
+        let first = 20000;
+        let at = |d: i64, h: i64, m: i64| kst_ms(first + d, h, m);
+        let row = |cat: &str, v: Value, a: i64, e: Option<i64>, who: &str| json!({ "category": cat, "value_json": v.to_string(), "logged_at": a, "end_at": e, "recorder": who });
+        let rows = vec![
+            row("SLEEP", json!({}), at(0, 13, 0), Some(at(0, 14, 30)), "엄마"),
+            row("SLEEP", json!({}), at(0, 21, 30), Some(at(1, 5, 30)), "엄마"),
+            row("FEEDING", json!({"kind": "formula", "ml": 118}), at(1, 2, 0), None, "아빠"),
+            row("FEEDING", json!({"kind": "formula", "ml": 122}), at(1, 5, 0), None, "엄마"),
+            row("FEEDING", json!({"kind": "breast", "minutes": 15}), at(1, 8, 0), None, "엄마"),
+            row("DIAPER", json!({"pee": true, "poo": true, "color": "노란색"}), at(1, 9, 0), None, "엄마"),
+            row("TEMP", json!({"c": 38.2}), at(1, 10, 0), None, "엄마"),
+            row("SLEEP", json!({}), at(1, 23, 0), None, "엄마"), // never ended: ignored
+            row("FEEDING", json!({"kind": "formula", "ml": 100}), at(2, 9, 0), None, "엄마"), // today: left out
+        ];
+        let v = super::insight(&rows, first, 3, at(2, 20, 0));
+        assert_eq!(v["days"], 2);
+        assert_eq!(v["span"], 2, "today is left out of a longer period");
+        assert_eq!(v["sleep"]["longest_min"], 480);
+        assert_eq!(v["sleep"]["night_min"], 240, "8 hours of night sleep over 2 recorded days");
+        assert_eq!(v["sleep"]["nap_min"], 45);
+        assert_eq!(v["sleep"]["bed"], "21:30");
+        assert_eq!(v["sleep"]["wake"], "05:30");
+        assert_eq!(v["hours"]["sleep"][22], 30, "asleep the whole hour on one of two days");
+        assert_eq!(v["hours"]["feeds"][2], 1);
+        assert_eq!(v["feed"]["n"], 3);
+        assert_eq!(v["feed"]["gap_min"], 180);
+        assert_eq!(v["feed"]["per_ml"], 120);
+        assert_eq!(v["feed"]["night"], 1.0);
+        assert_eq!(v["feed"]["breast"], 1);
+        assert_eq!(v["diaper"]["colors"][0]["color"], "노란색");
+        assert_eq!(v["diaper"]["no_poo_days"], 1);
+        assert_eq!(v["fever_days"], 1);
+        assert_eq!(v["who"][0]["name"], "엄마");
+        // one day on its own keeps today
+        let v = super::insight(&rows, first + 2, 1, at(2, 20, 0));
+        assert_eq!(v["feed"]["n"], 1);
+        let v = super::insight(&rows[8..], first + 1, 2, at(2, 20, 0));
+        assert_eq!(v["feed"]["n"], 1, "only today has records: today is shown");
+        let g = super::growth_change(&[json!({"value_json": "{\"weight_kg\":6.5}", "logged_at": at(1, 9, 0)}), json!({"value_json": "{\"weight_kg\":6.2,\"height_cm\":60}", "logged_at": at(-9, 9, 0)})], at(0, 0, 0));
+        assert_eq!(g["weight_kg"]["now"], 6.5);
+        assert_eq!(g["weight_kg"]["before"], 6.2);
+        assert!(g["height_cm"].is_null(), "no height measured in this period");
     }
 
     use super::*;

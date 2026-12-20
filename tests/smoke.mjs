@@ -163,6 +163,7 @@ r = await api('POST', '/api/report', { target_type: 'post', target_id: PID, reas
 
 r = await api('GET', `/api/stats?baby_id=${BABY}&from=2000-01-01&to=2999-01-01`, undefined, A); check('stats: range capped at 62 days, not past today', r.s === 200 && r.j.days?.length === 62 && r.j.days.at(-1).date <= new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), r.j.days?.length);
 r = await api('GET', `/api/stats?baby_id=${BABY}`, undefined, A); check('stats: default last 7 days with totals', r.s === 200 && r.j.days?.length === 7 && r.j.days.some((d) => d.feeds > 0), r.j);
+check('stats: insight for the report (rhythm by hour, feeds, who recorded)', r.j.insight?.hours?.sleep?.length === 24 && r.j.insight.hours.feeds.length === 24 && r.j.insight.feed?.n > 0 && Array.isArray(r.j.insight.who) && 'growth' in r.j.insight, r.j.insight);
 r = await api('GET', `/api/stats?baby_id=${BABY}`, undefined, C); check('stats: other family blocked', r.s >= 400 && r.s < 500, r.j);
 console.log('AI 베이비시터 · 24시간 알림');
 r = await api('GET', '/api/sitter?baby_id=' + BABY, undefined, A); check('sitter todos', r.s === 200 && Array.isArray(r.j.todos) && Array.isArray(r.j.analysis) && r.j.briefing?.title && r.j.alerts?.on === true, r.j);

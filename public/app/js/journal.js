@@ -1,5 +1,5 @@
 // 수유일지 (#feedlog: 하루치 수유·유축·이유식, 합계와 간격) and 육아 리포트 (#weekly, and the card on the dashboard).
-import { S, api, h, clear, fail, busy, on, md, dur, kstDate, kstMs, catIcon, icon, seg } from './core.js';
+import { S, api, h, clear, fail, busy, on, md, dur, kstDate, kstMs, catIcon, icon, seg, toast } from './core.js';
 import { needBaby } from './main.js';
 import { feedSheet, foodSheet, timeline } from './today.js';
 
@@ -49,6 +49,7 @@ const EMPTY = { feeds: 0, feed_ml: 0, breast_min: 0, pump_ml: 0, pee: 0, poo: 0,
 const stats = (b, f, t) => api(`/api/stats?baby_id=${b.id}&from=${f}&to=${t > kstDate() ? kstDate() : t}`).then((r) => {
   const days = r.days || [];
   for (let d = kstDate(kstMs(days.length ? days[days.length - 1].date : f) + (days.length ? DAY : 0)); d <= t; d = kstDate(kstMs(d) + DAY)) days.push({ date: d, future: true, ...EMPTY });
+  days.insight = r.insight || null;
   return days;
 });
 
@@ -259,7 +260,10 @@ function periodRows(cur, prev, p) {
   const REF = ageRef(S.baby?.age?.days);
   const today = kstDate();
   // averages leave out today while it is still going, unless today is all we are looking at
-  const done = p === 'day' ? cur : cur.filter((d) => d.date < today);
+  let done = p === 'day' ? cur : cur.filter((d) => d.date < today);
+  // a family that only started today still sees today's numbers
+  const withToday = p !== 'day' && !done.some(logged) && cur.some(logged);
+  if (withToday) done = cur;
   const rec = done.filter(logged);
   const rows = METRICS.filter((m) => !m.optional || cur.some((d) => d[m.k] > 0)).map((m) => {
     const a = avg(done, m.k), pv = avg(prev, m.k);
@@ -271,7 +275,7 @@ function periodRows(cur, prev, p) {
   });
   const temps = cur.map((d) => d.max_temp).filter((c) => c);
   const past = cur.filter((d) => !d.future);
-  const span = p === 'day' ? (cur[0]?.date === today ? '오늘 지금까지 · 평소(지난 7일 평균)와 함께 보여요' : `${dayLabel(cur[0].date)} · 지난 7일 평균과 비교했어요`) : `${md(kstMs(past[0].date))}~${md(kstMs(past[past.length - 1].date))} · 기록한 ${rec.length}일 기준${cur.some((d) => d.date === today) ? ' (오늘 제외)' : ''}`;
+  const span = p === 'day' ? (cur[0]?.date === today ? '오늘 지금까지 · 평소(지난 7일 평균)와 함께 보여요' : `${dayLabel(cur[0].date)} · 지난 7일 평균과 비교했어요`) : `${md(kstMs(past[0].date))}~${md(kstMs(past[past.length - 1].date))} · 기록한 ${rec.length}일 기준${cur.some((d) => d.date === today) && !withToday ? ' (오늘 제외)' : ''}`;
   return [
     h('p', { class: 'muted', style: { margin: '0 0 10px', fontSize: '13px' } }, rec.length ? span : '이 기간에는 기록이 없어요. 기록이 쌓이면 리포트가 만들어져요.'),
     ...(rec.length ? rows : []),
@@ -286,30 +290,151 @@ async function periodData(b, p, anchor) {
   return [cur, prev];
 }
 
+// ---- what the records say: short plain sentences, then the day's rhythm and a card per topic ------------
+// a usual time over many days is said to the nearest ten minutes ("오후 9:20쯤")
+const clockK = (t, round) => { if (!t) return ''; let [hh, mm] = t.split(':').map(Number); if (round) { const m = Math.round((hh * 60 + mm) / 10) * 10 % 1440; hh = Math.floor(m / 60); mm = m % 60; } return `${hh < 12 ? '오전' : '오후'} ${hh % 12 || 12}:${pad(mm)}`; };
+const num1 = (v) => String(Math.round(v * 10) / 10);
+const grams = (kg) => { const g = Math.round(Math.abs(kg) * 1000); return g >= 1000 ? `${num1(g / 1000)}kg` : `${g}g`; };
+/** Up to six sentences about the period, each { cls, t }. Facts only; the baby is compared with its own earlier days. */
+export function highlights(ci, pi, p) {
+  if (!ci || !ci.days) return [];
+  const who = CMP[p];
+  const out = [];
+  const add = (cls, t) => out.push({ cls, t });
+  if (p !== 'day' && ci.span > 1) add('grow', ci.days >= ci.span && ci.span >= 5 ? `${ci.span}일 동안 하루도 빠짐없이 기록했어요.` : `${ci.span}일 중 ${ci.days}일을 기록했어요.`);
+  const sl = ci.sleep || {}, ps = pi?.sleep || {};
+  if (sl.longest_min >= 60) add('sleep', `가장 길게 잔 잠은 ${dur(sl.longest_min)}이에요.`);
+  if (p !== 'day' && sl.night_min && ps.night_min && Math.abs(sl.night_min - ps.night_min) >= 20) add('sleep', `밤잠이 ${who}보다 하루 평균 ${dur(Math.abs(sl.night_min - ps.night_min))} ${sl.night_min > ps.night_min ? '늘었어요' : '줄었어요'}.`);
+  if (sl.bed && sl.wake) add('sleep', `${p === 'day' ? '' : '보통 '}${clockK(sl.bed, p !== 'day')}쯤 잠들고 ${clockK(sl.wake, p !== 'day')}쯤 깼어요.`);
+  const fd = ci.feed || {}, pf = pi?.feed || {};
+  if (fd.gap_min) add('feed', `수유는 ${p === 'day' ? '' : '보통 '}${dur(fd.gap_min)}마다 했어요.`);
+  if (p !== 'day' && pi?.days && pf.night != null && fd.night != null && pf.night - fd.night >= 0.3) add('feed', `밤 수유(자정~새벽 6시)가 하루 평균 ${num1(pf.night)}번에서 ${num1(fd.night)}번으로 줄었어요.`);
+  const w = ci.growth?.weight_kg;
+  if (w?.now) add('grow', w.before ? `몸무게 ${w.now}kg · 지난 측정보다 ${grams(w.now - w.before)} ${w.now >= w.before ? '늘었어요' : '줄었어요'}.` : `몸무게 ${w.now}kg을 쟀어요.`);
+  if (ci.diaper?.watch) add('warn', `빨간색·검은색·흰색 변이 ${ci.diaper.watch}번 기록됐어요. 소아과에 사진을 보여 주세요.`);
+  if (ci.fever_days) add('warn', p === 'day' ? '38℃ 이상 체온이 기록됐어요.' : `38℃ 이상 체온이 기록된 날이 ${ci.fever_days}일 있어요.`);
+  // the two things to look at never fall off the end
+  return [...out.filter((x) => x.cls !== 'warn').slice(0, 6 - out.filter((x) => x.cls === 'warn').length), ...out.filter((x) => x.cls === 'warn')];
+}
+function highlightCard(lines, p) {
+  if (!lines.length) return null;
+  return h('div', { class: 'card rep-high' }, h('h3', null, p === 'day' ? '이날 한눈에' : p === 'week' ? '이번 기간 한눈에' : '한 달 한눈에'),
+    h('ul', null, ...lines.map((l) => h('li', { class: l.cls }, l.t))));
+}
+// 24 columns: how much of each hour the baby slept (bars) and when feeds happened (dots)
+function flowCard(ci, p) {
+  const sl = ci?.hours?.sleep || [], fe = ci?.hours?.feeds || [];
+  if (!sl.some((x) => x) && !fe.some((x) => x)) return null;
+  const fmax = Math.max(1, ...fe);
+  return h('div', { class: 'card rep-flow' },
+    h('h3', null, p === 'day' ? '이날의 흐름' : '하루 흐름'),
+    h('p', { class: 'muted' }, p === 'day' ? '막대는 잔 시간, 점은 수유한 시간이에요.' : '기록한 날을 겹쳐 본 평균이에요. 막대가 높을수록 그 시간에 자주 잤고, 점이 클수록 자주 먹었어요.'),
+    h('div', { class: 'flow', role: 'img', 'aria-label': '시간대별 잠과 수유' }, ...Array.from({ length: 24 }, (_, k) => h('i', { class: k >= 19 || k < 6 ? 'night' : '', style: { height: `${sl[k] ? Math.max(6, Math.min(100, (sl[k] / 60) * 100)) : 0}%` }, title: `${k}시 · 잠 ${sl[k] || 0}분 · 수유 ${fe[k] || 0}번` }))),
+    h('div', { class: 'flow-feeds', 'aria-hidden': 'true' }, ...Array.from({ length: 24 }, (_, k) => h('span', null, fe[k] ? h('i', { style: { transform: `scale(${0.55 + 0.45 * (fe[k] / fmax)})` } }) : null))),
+    h('div', { class: 'flow-labels', 'aria-hidden': 'true' }, ...['0시', '6시', '12시', '18시', '24시'].map((x) => h('span', null, x))),
+    h('div', { class: 'flow-key' }, h('span', { class: 'k-sleep' }, '잠'), h('span', { class: 'k-feed' }, '수유')));
+}
+const fact = (label, val, sub) => h('div', null, h('small', null, label), h('b', null, val), sub ? h('small', { class: 'muted' }, sub) : null);
+function sleepCard(ci, p) {
+  const s = ci?.sleep;
+  if (!s || !(s.night_min || s.nap_min || s.longest_min)) return null;
+  const per = p === 'day' ? '' : ' · 하루 평균';
+  return h('div', { class: 'card rep-sec' }, h('h3', null, '잠'),
+    h('div', { class: 'facts four' },
+      fact(`밤잠${per}`, s.night_min ? dur(s.night_min) : '—', '저녁 7시 뒤 잠든 잠'),
+      fact(`낮잠${per}`, s.nap_min ? dur(s.nap_min) : '—', s.naps ? `${p === 'day' ? '' : '하루 '}${num1(s.naps)}번` : null),
+      fact('가장 긴 잠', s.longest_min ? dur(s.longest_min) : '—'),
+      fact('잠든 시각', s.bed ? clockK(s.bed, p !== 'day') : '—', s.wake ? `깬 시각 ${clockK(s.wake, p !== 'day')}` : null)));
+}
+function feedCard(ci, p) {
+  const f = ci?.feed;
+  if (!f || !f.n) return null;
+  const kinds = [['분유', f.formula], ['모유', f.breast], ['유축 모유', f.bottle_milk]].filter((x) => x[1]).sort((a, c) => c[1] - a[1]);
+  return h('div', { class: 'card rep-sec' }, h('h3', null, '수유'),
+    h('div', { class: 'facts four' },
+      fact('수유 간격', f.gap_min ? dur(f.gap_min) : '—', f.gap_min ? '가운데 값' : '두 번 넘게 먹으면 나와요'),
+      fact('한 번에', f.per_ml ? `${f.per_ml}ml` : '—', f.per_ml ? '분유·젖병 평균' : null),
+      fact('밤 수유', `${num1(f.night)}번`, p === 'day' ? '자정~새벽 6시' : '하루 평균 · 자정~6시'),
+      fact(kinds[0][0], `${kinds[0][1]}번`, kinds.slice(1).map((x) => `${x[0]} ${x[1]}번`).join(' · ') || null)),
+    h('a', { class: 'rep-more', href: `#feedlog?p=${p}` }, '수유일지에서 자세히 ›'));
+}
+// plain share bars: a name, how many, and a bar as wide as its share
+function shareRows(rows, cls) {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return h('div', { class: 'rep-share ' + cls }, ...rows.map((r) => h('div', null, h('span', null, r.name), h('i', null, h('u', { style: { width: `${Math.max(4, (r.n / max) * 100)}%` } })), h('b', null, `${r.n}번`))));
+}
+function diaperCard(ci) {
+  const d = ci?.diaper;
+  if (!d || (!d.colors?.length && !(d.no_poo_days && ci.days > 1))) return null;
+  return h('div', { class: 'card rep-sec' }, h('h3', null, '기저귀'),
+    d.colors?.length ? h('p', { class: 'muted' }, '기록한 응가 색') : null,
+    d.colors?.length ? shareRows(d.colors.map((c) => ({ name: c.color, n: c.n })), 'diaper') : null,
+    d.no_poo_days && ci.days > 1 ? h('p', { class: 'muted', style: { marginTop: '10px' } }, `응가 기록이 없던 날이 ${d.no_poo_days}일 있어요.`) : null,
+    d.watch ? h('div', { class: 'notice red', style: { marginTop: '10px' } }, '빨간색·검은색·흰색 변은 소아과에 사진을 보여 주세요. 진단이 아니라 기록에 적힌 색이에요.') : null);
+}
+function growthCard(ci) {
+  const g = ci?.growth;
+  if (!g || (!g.weight_kg?.now && !g.height_cm?.now)) return null;
+  const cell = (label, x, unit, diff) => (x?.now ? fact(label, `${x.now}${unit}`, x.before ? `지난 측정보다 ${diff(x.now - x.before)}` : '이 기간에 처음 쟀어요') : null);
+  return h('div', { class: 'card rep-sec' }, h('h3', null, '성장'),
+    h('div', { class: 'facts' },
+      cell('몸무게', g.weight_kg, 'kg', (d) => `${d >= 0 ? '+' : '−'}${grams(d)}`),
+      cell('키', g.height_cm, 'cm', (d) => `${d >= 0 ? '+' : '−'}${num1(Math.abs(d))}cm`)),
+    h('a', { class: 'rep-more', href: '#growth' }, '성장 그래프 보기 ›'));
+}
+function whoCard(ci) {
+  if (!ci?.who || ci.who.length < 2) return null;
+  return h('div', { class: 'card rep-sec' }, h('h3', null, '함께 기록한 가족'), shareRows(ci.who, 'who'),
+    h('p', { class: 'muted', style: { marginTop: '10px' } }, `이 기간에 모두 ${ci.logs}번 기록했어요.`));
+}
+/** The report as a few lines of text, to send to family. */
+function reportText(b, st, cur, lines) {
+  const today = kstDate();
+  let done = st.p === 'day' ? cur : cur.filter((d) => d.date < today);
+  if (!done.some(logged)) done = cur;
+  const parts = METRICS.map((m) => { const a = avg(done, m.k); return a ? `${m.label} ${m.fmt(a)}${m.unit}` : null; }).filter(Boolean);
+  return [`${b.name} 육아 리포트 · ${rangeLabel(st.p, st.day)}`, parts.length ? `${st.p === 'day' ? '' : '하루 평균 '}${parts.join(' · ')}` : null, ...lines.map((l) => `· ${l.t}`), '베이비픽 https://babypick.net'].filter(Boolean).join('\n');
+}
+
 export async function weekly(el, route) {
   if (needBaby(el)) return;
   const b = S.baby;
   const st = { p: ['day', 'month'].includes(route?.q.get('p')) ? route.q.get('p') : 'week', day: route?.q.get('date') || kstDate() };
   if (st.day > kstDate()) st.day = kstDate();
   const head = h('div');
+  const high = h('div');
   const card = h('div', { class: 'card report-card full' });
+  const more = h('div', { class: 'rep-more-box' });
   const askBtn = h('button', { class: 'btn primary grow' }, 'AI베베 리포트 듣기');
+  const shareBtn = h('button', { class: 'btn grow' }, '가족에게 보내기');
   const load = async () => {
     clear(head).append(periodNav(st, go));
     clear(card).append(h('p', { class: 'muted', style: { margin: 0 } }, '리포트를 만드는 중…'));
     const [cur, prev] = await periodData(b, st.p, st.day);
-    clear(card).append(...periodRows(cur, prev, st.p));
+    const ci = cur.insight, pi = prev.insight;
+    const lines = highlights(ci, pi, st.p);
+    clear(high).append(highlightCard(lines, st.p) || '');
+    clear(card).append(h('h3', { class: 'rep-h' }, st.p === 'day' ? '하루 기록' : '하루 평균'), ...periodRows(cur, prev, st.p));
+    clear(more).append(...[flowCard(ci, st.p), sleepCard(ci, st.p), feedCard(ci, st.p), diaperCard(ci), growthCard(ci), whoCard(ci)].filter(Boolean));
     const [f, t] = range(st.p, st.day);
     const what = st.p === 'day' ? `${dayLabel(f)} 하루` : st.p === 'week' ? `${md(kstMs(f))}~${md(kstMs(t))} 한 주` : `${+f.slice(5, 7)}월 한 달`;
     askBtn.onclick = busy(async () => (await import('./chat.js')).openBebe({ text: `${what} 기록으로 육아 리포트를 써 줘. 잘한 점, 지켜볼 점, 다음에 해 볼 것 순서로.` }));
+    shareBtn.onclick = busy(async () => {
+      const text = reportText(b, st, cur, lines);
+      if (navigator.share) { try { await navigator.share({ title: `${b.name} 육아 리포트`, text }); } catch (e) { if (e?.name !== 'AbortError') throw e; } return; }
+      await navigator.clipboard.writeText(text);
+      toast('리포트를 복사했어요. 메신저에 붙여 넣어 보내세요.');
+    });
   };
   const go = (p, day) => { st.p = p; st.day = day > kstDate() ? kstDate() : day; history.replaceState(null, '', `#weekly?p=${p}&date=${st.day}`); load().catch(fail); };
   el.append(
     h('div', { class: 'rep-hero' }, h('small', null, b.age?.label || ''), h('h2', null, `${b.name}의 육아 리포트`),
-      h('p', null, '기록이 쌓이면 일간·주간·월간 리포트가 자동으로 만들어져요. 매주 월요일과 매달 1일 아침에는 알림으로도 보내 드려요.')),
-    head, card,
+      h('p', null, '기록을 모아 하루·한 주·한 달의 잠과 수유 흐름을 정리해 드려요. 매주 월요일과 매달 1일 아침에는 알림으로도 보내 드려요.')),
+    head, high, card,
     h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '10px 2px' } }, '비교 대상은 다른 아기가 아니라 지난 기간의 우리 아기예요. 하루하루 달라도 괜찮아요.'),
-    h('div', { class: 'row', style: { gap: '8px' } }, askBtn, h('a', { class: 'btn grow', href: '#reports' }, '병원 기록지')),
+    more,
+    h('div', { class: 'row', style: { gap: '8px', marginTop: '12px' } }, askBtn, shareBtn),
+    h('a', { class: 'btn', style: { width: '100%', marginTop: '8px' }, href: '#reports' }, '병원에 보여 줄 기록지 만들기'),
     h('div', { class: 'sec-h' }, h('h3', null, '더 보기')),
     h('div', { class: 'shortcuts' },
       h('a', { href: `#feedlog?p=${st.p}` }, catIcon(['feed', 'bottle']), '수유일지'),

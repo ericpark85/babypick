@@ -67,8 +67,6 @@ export async function today(el) {
         tile('health', ['health', 'pill'], '약', L.MED ? short(L.MED.at) : '', () => medSheet(load)),
         tile('health', ['health', 'doctor'], '접종', '맞힌 접종', busy(() => vaccineSheet(load))),
         tile('more', ['grow', 'note'], '더보기', '유축·키·목욕', () => moreSheet(load, redraw))),
-      h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
-        h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
       h('a', { class: 'photo-rec talk-rec', href: '#voice' }, icon('mic'),
         h('span', null, h('b', null, `${b.name}${((c) => c >= 0 && c < 11172 && c % 28)(b.name.charCodeAt(b.name.length - 1) - 0xac00) ? '과' : '와'} 대화하기`), h('small', null, `쓴 말은 ${b.name} 목소리로, ${b.name} 말은 글로`))),
       h('div', { class: 'sec-h' }, h('h3', null, '오늘 할 일'), h('a', { href: '#checklist' }, '체크리스트 ›')),
@@ -430,12 +428,33 @@ export async function readPhoto(kind = 'auto') {
   const f = await choosePhoto(SCAN_LABEL[kind] ? `${SCAN_LABEL[kind]} 사진` : '사진으로 기록', SCAN_HINT[kind] || '찍거나 고른 사진에서 값을 읽어 채워 드려요. 저장 전에 확인해 주세요.');
   if (!f) return null;
   return withWait('사진을 올리는 중이에요', async (step) => {
-    const up = await uploadImage(f, 'image', kind === 'sheet' ? 1800 : 1280);
+    const up = await uploadImage(f, 'image', kind === 'sheet' || kind === 'auto' ? 1800 : 1280);
     step('사진을 읽는 중이에요');
     const r = await api('/api/scan', { body: { image_id: up.id, kind } });
     r.image_url = up.url;
     return r;
-  }, kind === 'sheet' ? { sub: '기록지는 줄이 많아 20~40초쯤 걸려요.' } : {});
+  }, kind === 'sheet' ? { sub: '기록지는 줄이 많아 20~40초쯤 걸려요.' } : kind === 'auto' ? { sub: '기록지처럼 줄이 많은 사진은 20~40초쯤 걸려요.' } : {});
+}
+// 수유 창의 '사진으로': one photo for everything. A bottle fills in the amount (onBottle draws what comes next), a 수유
+// 기록지 or memo becomes many records at once, and any other photo (이유식·기저귀·체온계·체중계) opens its own record
+// sheet already filled in. Nothing is saved until the parent confirms.
+function feedPhoto(close, reload, onBottle, pre) {
+  const box = h('div');
+  const show = (r) => {
+    if (r.category === 'FEEDING' && !r.empty && r.value?.ml) return clear(box).append(onBottle(r));
+    if (r.items?.length) { close(); return paperLogSheet(r, reload); }
+    if (r.category && r.category !== 'FEEDING' && !r.empty) { close(); return routePhoto(r, reload); }
+    clear(box).append(
+      h('div', { class: 'scan-note warn' }, r.image_url ? h('img', { src: r.image_url, alt: '' }) : null,
+        h('div', null, h('b', null, r.kind === 'baby' ? '기록할 값을 찾지 못했어요' : '사진에서 값을 읽지 못했어요'), h('small', null, r.kind === 'baby' ? '젖병 눈금이나 수유 기록지가 보이게 찍어 주세요.' : r.tip || '젖병은 눈높이에서, 기록지는 반듯하게 펴서 밝게 찍어 주세요.'))),
+      pick('다시 찍기'),
+      h('button', { type: 'button', class: 'linkbtn', style: { display: 'block', margin: '10px auto 0' }, onclick: () => { close(); routePhoto({ ...r, empty: true }, reload); } }, '사진 종류를 직접 고르기'));
+  };
+  const pick = (label) => h('button', { type: 'button', class: 'in-big', onclick: busy(async () => { const r = await readPhoto('auto'); if (r) show(r); }) },
+    icon('cam'), h('b', null, label), h('small', null, '젖병은 눈금을 읽고, 수유 기록지·메모는 여러 줄을 한 번에 기록해요. 이유식·기저귀·체온계 사진도 맞는 기록으로 열어 드려요.'));
+  clear(box).append(pick('사진 찍기'));
+  if (pre) setTimeout(() => show(pre));
+  return box;
 }
 // the small "사진으로 입력" button inside a record sheet, plus the note that shows what was read
 function photoInput(kind, apply) {
@@ -630,22 +649,13 @@ function mlBody(k, close, reload, pre) {
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(() => save(v.ml, v.k, v.at, v.extra)) }, `${v.ml}ml ${pump ? '유축' : '수유'} 기록하기`)),
     h('button', { type: 'button', class: 'linkbtn', onclick: () => setMode('direct') }, '양이나 시간 고치기'));
   const photo = () => {
-    const box = h('div');
-    const show = (r) => {
-      if (r.empty || !r.value?.ml) {
-        clear(box).append(h('div', { class: 'scan-note warn' }, r.image_url ? h('img', { src: r.image_url, alt: '' }) : null, h('div', null, h('b', null, '눈금을 읽지 못했어요'), h('small', null, r.tip || '젖병을 눈높이에서 밝게 찍어 주세요.'))), pickBtn('다시 찍기'));
-        return;
-      }
+    const p0 = pre; pre = null;
+    return feedPhoto(close, reload, (r) => {
       v.ml = r.value.ml; if (!pump && r.value.kind) v.k = r.value.kind; v.at = Date.now();
       v.read = { ml: v.ml, k: v.k };
       v.extra = { image_id: r.image_id, source: 'PHOTO', ai_kind: 'scan', ai_corrected: false };
-      clear(box).append(confirmCard('젖병 사진에서 읽었어요', r.tip, r.image_url));
-    };
-    const pickBtn = (label) => h('button', { type: 'button', class: 'in-big', onclick: busy(async () => { const r = await readPhoto('bottle'); if (r) show(r); }) },
-      icon('cam'), h('b', null, label), h('small', null, '젖병 눈금이 보이게 찍으면 양을 읽어 드려요'));
-    clear(box).append(pickBtn('젖병 사진 찍기'));
-    if (pre) { const p0 = pre; pre = null; setTimeout(() => show(p0)); }
-    return box;
+      return confirmCard('젖병 사진에서 읽었어요', r.tip, r.image_url);
+    }, p0);
   };
   const voiceIn = () => voicePad(pump ? '예: "유축 150 했어"' : '예: "분유 120 먹었어", "모유 90, 30분 전"', (text, again) => {
     const p = parseFeedSpeech(text);
@@ -715,8 +725,8 @@ function voicePad(hint, onText) {
   return box;
 }
 
-// 모유: the same three ways in. 직접 입력 is the side timer (and "이미 먹였어요" minutes); 사진 reads a 조리원·병원
-// 수유 기록지 or a memo; 음성 takes "왼쪽 10분 오른쪽 5분", "모유 15분 30분 전".
+// 모유: the same three ways in. 직접 입력 is the side timer (and "이미 먹였어요" minutes); 사진 is the shared feedPhoto
+// (a 조리원·병원 수유 기록지 or a memo, or a bottle); 음성 takes "왼쪽 10분 오른쪽 5분", "모유 15분 30분 전".
 function breastBody(close, reload, redraw) {
   const st = { mode: lastValue('BREASTIN', 'm', 'direct'), pre: null };
   const tabs = h('div', { class: 'in-modes', role: 'tablist' });
@@ -728,17 +738,8 @@ function breastBody(close, reload, redraw) {
     clear(body).append(m === 'direct' ? breastDirect(close, reload, redraw, st.pre) : m === 'photo' ? photo() : voiceIn());
     st.pre = null;
   };
-  const photo = () => {
-    const box = h('div');
-    const pick = (label) => h('button', { type: 'button', class: 'in-big', onclick: busy(async () => {
-      const r = await readPhoto('sheet');
-      if (!r) return;
-      if (r.items?.length) { close(); return paperLogSheet(r, reload); }
-      clear(box).append(h('div', { class: 'scan-note warn' }, r.image_url ? h('img', { src: r.image_url, alt: '' }) : null, h('div', null, h('b', null, '수유 기록을 찾지 못했어요'), h('small', null, r.tip || '시간과 분이 적힌 기록지를 밝게 찍어 주세요.'))), pick('다시 찍기'));
-    }) }, icon('cam'), h('b', null, label), h('small', null, '조리원·병원 수유 기록지나 메모를 찍으면 시간과 분을 읽어 드려요'));
-    clear(box).append(pick('기록지·메모 사진 찍기'));
-    return box;
-  };
+  // a bottle photo taken here is a bottle feed: carry it over to the 분유 tab, already read
+  const photo = () => feedPhoto(close, reload, (r) => { close(); feedSheet(null, reload, redraw, r); return h('div'); });
   const voiceIn = () => voicePad('예: "왼쪽 10분 오른쪽 5분", "모유 15분 30분 전"', (text, again) => {
     const p = parseBreastSpeech(text);
     if (!p.l && !p.r && !p.total) return again(`"${text}" 에서 수유 시간을 찾지 못했어요. "왼쪽 10분"처럼 다시 말해 주세요.`);
