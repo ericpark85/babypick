@@ -488,6 +488,8 @@ export async function studio(el, route) {
       h('a', { class: 'btn small' + (has ? '' : ' primary'), href: '#credits' }, p.pay ? (has ? '충전하기' : '충전하고 만들기') : '크레딧 보기'));
   };
 
+  // the service refused our key: say so before anyone picks photos (no credits are taken meanwhile)
+  const downCard = () => h('div', { class: 'card' }, h('b', null, '잠시 점검 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, 'AI 영상·이미지 서비스를 점검하고 있어요. 곧 다시 열어요. 그동안 크레딧은 쓰이지 않아요.'));
   const nextFree = (t) => {
     if (!t) return '내일';
     const d = new Date(t), hh = d.getHours(), mm = String(d.getMinutes()).padStart(2, '0');
@@ -503,6 +505,7 @@ export async function studio(el, route) {
     const head = free
       ? h('p', { class: 'studio-lead' }, `${b.name} 사진을 AI가 5초 영상으로 움직여요. 여러 장을 고르면 장마다 5초씩 만들어 한 편으로 이어 붙일 수 있어요. 하루 한 번, 사진 ${max}장까지 무료예요.`)
       : h('p', { class: 'studio-lead' }, `무료보다 한 단계 위 모델로 더 선명하게(720p), 움직임도 더 자연스럽게 만들어요. 사진 한 장에 ${cost} 크레딧(최대 ${max}장), 만들지 못한 장은 돌려드려요.`);
+    if (st.info.down) { clear(paidBox).append(head, downCard()); return; }
     const enabled = free ? fr.enabled : p.enabled;
     if (!enabled) { clear(paidBox).append(head, h('div', { class: 'card' }, h('b', null, '준비 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, '곧 열어요.'))); return; }
     if (p.helper) { clear(paidBox).append(head, h('div', { class: 'card muted' }, 'AI 영상은 가족(보호자)만 만들 수 있어요. 만든 영상은 아래에서 볼 수 있어요.')); return; }
@@ -603,6 +606,7 @@ export async function studio(el, route) {
     if (!st.info) return;
     const p = st.info.paid, cost = p.image_cost ?? 30;
     const lead = h('p', { class: 'studio-lead' }, `사진 한 장을 테마로 꾸미거나, 말로 바꾸거나, 사진에 없는 가족을 함께 넣어요. 한 장에 ${cost} 크레딧, 만들지 못하면 돌려드려요.`);
+    if (st.info.down) { clear(imgBox).append(lead, downCard()); return; }
     if (!p.enabled) { clear(imgBox).append(lead, h('div', { class: 'card' }, h('b', null, '준비 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, '곧 열어요.'))); return; }
     if (p.helper) { clear(imgBox).append(lead, h('div', { class: 'card muted' }, 'AI 이미지는 가족(보호자)만 만들 수 있어요. 만든 이미지는 아래에서 볼 수 있어요.')); return; }
     const has = p.balance >= cost;

@@ -31,8 +31,46 @@ fn motion(key: &str) -> Option<(&'static str, &'static str, &'static str)> {
     MOTIONS.iter().copied().find(|m| m.0 == key)
 }
 
+/// The ModelArk key, cleaned of what a paste can bring along (spaces, a line break, quotes, a "Bearer " prefix):
+/// any of those makes every call fail with 401 AuthenticationError.
 fn key(cx: &Cx) -> Option<String> {
-    cx.var("ARK_API_KEY").filter(|k| !k.trim().is_empty() && !cx.flag("STUDIO_OFF"))
+    let k = cx.var("ARK_API_KEY")?;
+    let k = k.trim().trim_matches(|c| c == '"' || c == '\'');
+    let k = k.strip_prefix("Bearer ").or_else(|| k.strip_prefix("bearer ")).unwrap_or(k).trim();
+    Some(k.to_string()).filter(|k| !k.is_empty() && !cx.flag("STUDIO_OFF"))
+}
+
+// When ModelArk refuses the key (401/403 AuthenticationError), every request would take credits and give them back.
+// Remember the refusal for a while: the studio shows 점검 중 and takes no new requests until a call (or the health
+// check) gets through again.
+const AUTH_KV: &str = "studio:auth_fail";
+async fn auth_down(cx: &Cx) -> bool {
+    let at: i64 = db::kv_get(&cx.db, AUTH_KV).await.ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(0);
+    at > 0 && now() - at < 15 * MIN
+}
+async fn note_auth(cx: &Cx, st: u16, v: &Value) {
+    let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("");
+    if st == 401 || code.contains("Authentication") || code.contains("InvalidApiKey") || code.contains("ApiKey") {
+        let _ = db::kv_set(&cx.db, AUTH_KV, &now().to_string()).await;
+        let _ = db::audit(&cx.db, "system", "studio.auth_rejected", "ark", &format!("{st} {}", clip(code, 80))).await;
+    } else if st < 300 {
+        let _ = db::kv_set(&cx.db, AUTH_KV, "0").await;
+    }
+}
+
+/// GET /api/studio/health: whether the video/image service accepts our key, without showing it. Listing tasks
+/// costs nothing. Public but capped (it only says ok / rejected), so it can be checked right after a key change.
+pub async fn health(cx: &Cx) -> R<Response> {
+    let Some(k) = key(cx) else { return ok(json!({ "key": false, "auth": "no_key" })) };
+    if !db::rate_ok(&cx.db, "studio:health", 30, HOUR).await? {
+        return ok(json!({ "key": true, "auth": "unknown", "note": "try later" }));
+    }
+    let auth = format!("Bearer {k}");
+    let (st, v) = crate::net::json(Method::Get, &format!("{}/contents/generations/tasks?page_num=1&page_size=1", base(cx)), &[("authorization", &auth)], None).await?;
+    note_auth(cx, st, &v).await;
+    let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let state = if st < 300 { "ok" } else if st == 401 || code.contains("Authentication") { "rejected" } else { "error" };
+    ok(json!({ "key": true, "key_len": k.len(), "auth": state, "status": st, "code": code }))
 }
 fn base(cx: &Cx) -> String {
     cx.var("ARK_BASE").unwrap_or_else(|| "https://ark.ap-southeast.bytepluses.com/api/v3".into())
@@ -78,6 +116,7 @@ pub async fn get(cx: &Cx, u: &User, q: Value) -> R<Response> {
     }
     let rows = db::all(&cx.db, "SELECT * FROM studio_jobs WHERE baby_id = ?1 ORDER BY created_at DESC LIMIT 80", a![s(&bb, "id")]).await?;
     ok(json!({
+        "down": auth_down(cx).await,
         "paid": { "enabled": key(cx).is_some(), "balance": credits::balance(cx, &fid).await?, "cost": credits::cost("studio_video"), "image_cost": credits::cost("studio_image"), "helper": u.is_helper(), "pay": credits::pay_on(cx) },
         "free": { "enabled": key(cx).is_some() && per_day > 0, "per_day": per_day, "left": (per_day - used).max(0), "next_at": next },
         "motions": MOTIONS.iter().map(|m| json!({ "key": m.0, "label": m.1 })).collect::<Vec<_>>(),
@@ -166,6 +205,9 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     if !b(&body, "consent") {
         return Err(bad("사진을 외부 영상 서비스로 보내는 데 동의해 주세요."));
     }
+    if auth_down(cx).await {
+        return Err(AppErr::Http(503, "AI 영상 서비스를 점검하고 있어요. 크레딧은 쓰지 않았어요. 잠시 후 다시 해 주세요.".into()));
+    }
     let bb = baby(cx, u, os(&body, "baby_id")).await?;
     let fid = u.family()?.to_string();
     let free = s(&body, "tier") == "free";
@@ -249,6 +291,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
             "safety_identifier": safety,
         });
         let (st, v) = crate::net::json(Method::Post, &format!("{}/contents/generations/tasks", base(cx)), &[("authorization", &auth)], Some(&req)).await?;
+        note_auth(cx, st, &v).await;
         let task = s(&v, "id");
         if st >= 300 || task.is_empty() {
             worker::console_error!("seedance create {st}: {}", clip(&v.to_string(), 300));
@@ -262,11 +305,19 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
             let which = if n > 1 { format!("{}번째 사진으로는 ", seq + 1) } else { "이 사진으로는 ".into() };
             last_err = Some(if code.contains("Sensitive") || code.contains("Privacy") || code.contains("Risk") {
                 format!("{which}영상을 만들 수 없었어요. 다른 사진으로 해 보세요.{back}")
-            } else if code.contains("ModelNotOpen") || code.contains("NotFound") || st == 401 || st == 403 {
+            } else if st == 401 || code.contains("Authentication") {
+                format!("AI 영상 서비스를 점검하고 있어요. 잠시 후 다시 해 주세요.{back}")
+            } else if code.contains("ModelNotOpen") || code.contains("NotFound") || st == 403 {
                 format!("영상 서비스 준비가 아직 끝나지 않았어요. 잠시 후 다시 해 주세요.{back}")
             } else {
                 format!("영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.{back}")
             });
+            if st == 401 || code.contains("Authentication") {
+                if seq + 1 < n as usize {
+                    last_err = Some(format!("AI 영상 서비스를 점검하고 있어요. 잠시 후 다시 해 주세요.{back}"));
+                }
+                break;
+            }
             continue;
         }
         let t = now();
@@ -468,6 +519,9 @@ pub async fn create_image(cx: &Cx, u: &User, body: Value) -> R<Response> {
     if !b(&body, "consent") {
         return Err(bad("사진을 외부 이미지 서비스로 보내는 데 동의해 주세요."));
     }
+    if auth_down(cx).await {
+        return Err(AppErr::Http(503, "AI 이미지 서비스를 점검하고 있어요. 크레딧은 쓰지 않았어요. 잠시 후 다시 해 주세요.".into()));
+    }
     let bb = baby(cx, u, os(&body, "baby_id")).await?;
     let fid = u.family()?.to_string();
     let mode = s(&body, "mode");
@@ -517,6 +571,9 @@ pub async fn create_image(cx: &Cx, u: &User, body: Value) -> R<Response> {
     });
     let auth = format!("Bearer {k}");
     let res = crate::net::json(Method::Post, &format!("{}/images/generations", base(cx)), &[("authorization", &auth)], Some(&req)).await;
+    if let Ok((st, v)) = &res {
+        note_auth(cx, *st, v).await;
+    }
     let url = match &res {
         Ok((st, v)) if *st < 300 => v.pointer("/data/0/url").and_then(|x| x.as_str()).unwrap_or("").to_string(),
         _ => String::new(),

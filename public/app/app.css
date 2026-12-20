@@ -965,3 +965,12 @@ button.studio-ref.add { border: 2px dashed var(--line, #dfe8e4); background: tra
 .studio-clip > span { position: absolute; left: 6px; top: 6px; padding: 1px 7px; border-radius: 99px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; font-weight: 700; pointer-events: none; }
 .studio-clip.failed img { opacity: .45; }
 .studio-clip.running img { opacity: .7; }
+
+/* ---- v37: 앱 설치 ---- */
+.inst-card { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+.inst-card .grow { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.inst-card small { font-size: 13px; line-height: 1.45; }
+.inst-acts { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.inst-acts .linkbtn { font-size: 13px; color: var(--ink-3); }
+.inst-steps { margin: 0 0 14px; padding-left: 22px; line-height: 1.6; }
+.inst-steps li + li { margin-top: 6px; }

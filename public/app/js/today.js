@@ -1,6 +1,7 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
 import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, choosePhoto, uploadImage, uploadAudio, babyAvatar, withWait } from './core.js';
 import { needBaby, render, loadMe } from './main.js';
+import { installCard } from './install.js';
 
 const todayStart = () => kstMs(kstDate());
 
@@ -75,6 +76,7 @@ export async function today(el) {
       todays.length > shown.length ? h('a', { class: 'btn soft block', style: { marginTop: '8px' }, href: '#logs' }, `오늘 기록 ${todays.length}개 모두 보기`) : null,
       (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '캘린더 보기')) : null,
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
+      installCard({ home: true }),
       menuGrid(),
     );
   };

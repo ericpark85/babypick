@@ -224,7 +224,7 @@ export function sheet(title, content, opts = {}) {
     closed = true;
     bg.remove(); document.removeEventListener('keydown', esc);
     openSheets.splice(openSheets.indexOf(rec), 1);
-    if (fromPop !== true) {
+    if (fromPop !== true && !opts.noHistory) {
       const href = location.href;
       // wait a tick: a sheet opened right after this one closes takes over this history entry instead
       pendingBack = { id, t: setTimeout(() => { pendingBack = null; if (location.href === href && history.state?.bpSheet === id) history.back(); }, 0) };
@@ -241,22 +241,24 @@ export function sheet(title, content, opts = {}) {
   document.addEventListener('keydown', esc);
   document.body.append(bg);
   openSheets.push(rec);
-  if (pendingBack && history.state?.bpSheet === pendingBack.id) {
+  // opts.noHistory: a sheet opened from the back button itself must not add a history entry (see main.js armBackGuard)
+  if (opts.noHistory) rec.id = Infinity;
+  else if (pendingBack && history.state?.bpSheet === pendingBack.id) {
     clearTimeout(pendingBack.t);
     history.replaceState({ ...history.state, bpSheet: id }, '');
   } else history.pushState({ ...(history.state || {}), bpSheet: id }, '');
-  pendingBack = null;
+  if (!opts.noHistory) pendingBack = null;
   // no keyboard popping up unless the sheet is about typing (one-handed use)
   if (opts.focus) setTimeout(() => bg.querySelector('input[type=text],input:not([type]),textarea')?.focus?.(), 60);
   return () => close();
 }
 /** Close every open sheet (used when leaving a screen). */
 export function closeSheets() { for (const s of openSheets.slice().reverse()) s.close(); }
-export function confirmSheet(title, msg, okLabel = '확인', danger = false) {
+export function confirmSheet(title, msg, okLabel = '확인', danger = false, opts = {}) {
   return new Promise((res) => {
     sheet(title, (close) => h('div', null, h('p', { class: 'ink2' }, msg), h('div', { class: 'actions' },
-      h('button', { class: 'btn', onclick: () => { res(false); close(); } }, '취소'),
-      h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => { res(true); close(); } }, okLabel))), { onClose: () => res(false) });
+      h('button', { class: 'btn', onclick: () => { res(false); close(); } }, opts.cancel || '취소'),
+      h('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), onclick: () => { res(true); close(); } }, okLabel))), { onClose: () => res(false), noHistory: opts.noHistory });
   });
 }
 export function field(label, input, hint) {

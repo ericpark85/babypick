@@ -1,0 +1,33 @@
+{
+  "packageId": "net.babypick.app",
+  "host": "babypick.net",
+  "name": "베이비픽 BabyPick",
+  "launcherName": "베이비픽",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#f3fbf8",
+  "themeColorDark": "#0f241c",
+  "navigationColor": "#f3fbf8",
+  "navigationColorDark": "#0f241c",
+  "backgroundColor": "#f3fbf8",
+  "enableNotifications": true,
+  "startUrl": "/app/",
+  "iconUrl": "https://babypick.net/icon-512.png",
+  "maskableIconUrl": "https://babypick.net/maskable-512.png",
+  "webManifestUrl": "https://babypick.net/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": { "enabled": false },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "minSdkVersion": 21,
+  "signingKey": { "path": "./babypick-release.keystore", "alias": "babypick" },
+  "generatorApp": "bubblewrap-cli",
+  "shortcuts": [
+    { "name": "기록하기", "shortName": "기록", "url": "/app/#today", "chosenIconUrl": "https://babypick.net/icon-192.png" },
+    { "name": "오늘 체크리스트", "shortName": "체크리스트", "url": "/app/#checklist", "chosenIconUrl": "https://babypick.net/icon-192.png" }
+  ]
+}

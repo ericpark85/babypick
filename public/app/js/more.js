@@ -1,6 +1,7 @@
 // Settings: babies, family sharing & roles, neighbourhood, Google, partner codes, account; notifications.
 import { S, api, h, clear, toast, fail, busy, field, sheet, seg, md, hm, ago, setTokens, logout, confirmSheet, locate, babyAvatar, emit } from './core.js';
 import { loadMe, babyForm, footer, render, joinScreen } from './main.js';
+import { installCard } from './install.js';
 
 const ROLE = { ADMIN: '관리자', PARENT: '부모', HELPER: '도우미' };
 
@@ -17,6 +18,7 @@ export async function more(el, route) {
       h('span', { class: 'chip' }, ROLE[S.me.family_role] || '')),
     walletCard(),
     inviteCard(),
+    installCard(),
     h('div', { class: 'sec-h' }, h('h3', null, '우리 가족')),
     h('div', { class: 'list' },
       li('#more/babies', '아기 정보', S.me.babies.map((b) => b.name).join(', ') || '등록된 아기 없음'),

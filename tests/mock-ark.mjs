@@ -61,6 +61,7 @@ http.createServer((req, res) => {
       lastImage = { mime, bytes: Buffer.from(b64, 'base64') };
       return send(200, { model: j.model, data: [{ url: `http://127.0.0.1:${port}/image.jpg`, size: j.size }], usage: { generated_images: 1 } });
     }
+    if (req.method === 'GET' && req.url.startsWith('/api/v3/contents/generations/tasks?')) return send(200, { items: [], total: tasks.size });
     const m = req.url.match(/^\/api\/v3\/contents\/generations\/tasks\/(.+)$/);
     if (req.method === 'GET' && m) {
       const t = tasks.get(m[1]);

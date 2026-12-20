@@ -54,7 +54,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             return Ok(r);
         }
         let p = url.path();
-        if !(p.starts_with("/api/") || p.starts_with("/sso/")) {
+        if !(p.starts_with("/api/") || p.starts_with("/sso/") || p == "/.well-known/assetlinks.json") {
             return cx.env.assets("ASSETS")?.fetch_request(req).await;
         }
     }
@@ -133,6 +133,19 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
 
     // ---- public / separately-signed endpoints ------------------------------------------------
     match (&method, p.as_slice()) {
+        (Method::Get, ["api", "studio", "health"]) => return studio::health(cx).await,
+        // Android app (Play Store, Trusted Web Activity): lets the app open this site full screen. The signing
+        // certificate fingerprints come from ANDROID_CERT_SHA256 (comma separated), set once the app is signed.
+        (Method::Get, [".well-known", "assetlinks.json"]) => {
+            let pkg = cx.var("ANDROID_PACKAGE").unwrap_or_else(|| "net.babypick.app".into());
+            let fps: Vec<String> = cx.var("ANDROID_CERT_SHA256").unwrap_or_default().split(',').map(|x| x.trim().to_uppercase()).filter(|x| x.len() >= 64).collect();
+            let body = if fps.is_empty() { json!([]) } else {
+                json!([{ "relation": ["delegate_permission/common.handle_all_urls"], "target": { "namespace": "android_app", "package_name": pkg, "sha256_cert_fingerprints": fps } }])
+            };
+            let mut r = Response::from_json(&body)?;
+            r.headers_mut().set("cache-control", "public, max-age=3600")?;
+            return Ok(r);
+        }
         (Method::Get, ["api", "health"]) => {
             let d = db::one(&cx.db, "SELECT 1 AS one", a![]).await?;
             return ok(json!({ "ok": true, "service": "babypick", "version": env!("CARGO_PKG_VERSION"), "db": d.is_some(), "ai": ai::enabled(cx), "time": now() }));

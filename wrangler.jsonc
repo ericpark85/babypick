@@ -10,7 +10,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
-    "run_worker_first": ["/api/*", "/sso/*", "/", "/index.html", "/guide/*", "/terms/*", "/privacy/*", "/report/*"]
+    "run_worker_first": ["/api/*", "/sso/*", "/.well-known/*", "/", "/index.html", "/guide/*", "/terms/*", "/privacy/*", "/report/*"]
   },
   "d1_databases": [
     { "binding": "DB", "database_name": "babypick-db", "database_id": "5bb3ba87-7fdb-420a-b2d7-cf261562ed6c", "migrations_dir": "migrations" }

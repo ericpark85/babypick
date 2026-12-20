@@ -1,5 +1,5 @@
 // Boot, auth/onboarding screens, app shell and hash router.
-import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile, bebeSvg, confirmSheet, closeSocket } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, setTokens, icon, openSocket, flushQueue, on, emit, queue, sheet, seg, kstDate, babyAvatar, avatarSvg, AVATARS, defaultAvatar, uploadImage, pickFile, bebeSvg, confirmSheet, closeSocket, closeSheets, logout } from './core.js';
 
 const app = document.getElementById('app');
 let route = { name: '', parts: [], q: new URLSearchParams() };
@@ -357,9 +357,12 @@ export function joinScreen(code, opts = {}) {
 }
 
 // ---- back button after login ------------------------------------------------------------------
-// The page the app was opened on gets a marker entry (bpRoot) with one more entry on top. Back inside the app
-// walks through the app's own pages as usual; reaching the marker means the next step would leave the app
-// (to the pre-login home), so ask first: 로그아웃하고 나갈까요? Staying re-arms the guard.
+// The entry the app was opened on becomes a marker (bpRoot) with one more entry (bpApp) on top. Back inside the
+// app walks through the app's own pages as usual; landing on the marker means the next back would leave the app
+// for the login screen, so ask first: 로그아웃할까요? 예 → log out to the login screen, 아니요 → 홈.
+// Chrome on phones skips, on the system back key, any entry that added another one without a tap ("history
+// manipulation intervention"): so the bpApp step is only ever pushed from a tap (first touch, or the answer to the
+// question), and the question itself opens without a history entry.
 let guardArmed = false;
 function armBackGuard() {
   if (guardArmed) return;
@@ -367,26 +370,41 @@ function armBackGuard() {
   // after a reload in the same tab the marker is still further back in history: don't add a second one
   if (!sessionStorage.getItem('bp_guard') || history.state?.bpRoot) {
     history.replaceState({ ...(history.state || {}), bpRoot: 1 }, '');
-    history.pushState({ bpApp: 1 }, '');
     sessionStorage.setItem('bp_guard', '1');
   }
+  const pushStep = () => { if (history.state?.bpRoot && !history.state.bpSheet) history.pushState({ bpApp: 1 }, ''); };
+  // the first tap anywhere arms the step (a tap that also opens a page adds its own entry right after)
+  const first = () => { removeEventListener('pointerdown', first, true); removeEventListener('keydown', first, true); pushStep(); };
+  if (history.state?.bpRoot) { addEventListener('pointerdown', first, true); addEventListener('keydown', first, true); }
   let asking = false;
   window.addEventListener('popstate', async () => {
     if (!history.state?.bpRoot || history.state.bpSheet || asking || !S.tokens) return;
     asking = true;
-    history.pushState({ bpApp: 1 }, ''); // stay on this page while asking
-    const yes = await confirmSheet('로그아웃', '로그아웃하고 첫 화면으로 나갈까요?', '로그아웃', true);
+    await askLogout();
     asking = false;
-    if (!yes) return;
-    setTokens(null); S.me = null; S.baby = null; closeSocket();
-    sessionStorage.removeItem('bp_guard');
-    // the sheet pops its own entry first; then step back past the marker to the page before the app
-    setTimeout(() => {
-      history.go(-2);
-      setTimeout(() => location.replace('/'), 700); // opened straight into the app: nothing before it
-    }, 120);
   });
 }
+/** Ask 로그아웃하시겠어요? without adding history: 예 → login screen, 아니요 → 홈. */
+async function askLogout() {
+  closeSheets();
+  const yes = await confirmSheet('로그아웃', '로그아웃하시겠어요? 로그아웃하면 로그인 화면으로 가요.', '예, 로그아웃', true, { cancel: '아니요', noHistory: true });
+  if (yes) { logout(); return; }
+  // 홈 goes right on top of the start entry (re-armed by this tap), so the next back asks again
+  if (history.state?.bpRoot) history.pushState({ bpApp: 1 }, '', '#today');
+  else if (location.hash !== '#today') history.replaceState(history.state, '', '#today');
+  render();
+}
+// Back past the app lands on the page from before signing in (the login screen), which the browser restores from
+// its back-forward cache as it was, logged out. If this phone is signed in, open the app there and ask instead.
+addEventListener('pageshow', (e) => {
+  if (!e.persisted || shellBuilt) return;
+  let signedIn = false;
+  try { signedIn = !!JSON.parse(localStorage.getItem('bp_tokens') || 'null'); } catch { /* treat as signed out */ }
+  if (!signedIn) return;
+  sessionStorage.setItem('bp_ask_logout', '1');
+  location.replace('/app/#today');
+  location.reload();
+});
 
 // ---- shell --------------------------------------------------------------------------------------
 let shellBuilt = false, mainEl, topEl, tabsEl, offEl;
@@ -399,6 +417,7 @@ function start() {
   const said = sessionStorage.getItem('bp_toast'); if (said) { sessionStorage.removeItem('bp_toast'); setTimeout(() => toast(said), 300); }
   armBackGuard();
   buildShell();
+  if (sessionStorage.getItem('bp_ask_logout')) { sessionStorage.removeItem('bp_ask_logout'); setTimeout(askLogout, 300); }
   openSocket();
   flushQueue();
   render();

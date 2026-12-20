@@ -199,3 +199,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--coral); box-shad
 :root[data-theme="night"] .notice.red { color: var(--red); }
 :root[data-theme="night"] .notice.sage { color: var(--sage); }
 :root[data-theme="night"] .toast { box-shadow: 0 0 0 1px var(--line); }
+
+/* 앱 설치 방법 (landing page; the app uses its own sheet) */
+.inst-bg { position: fixed; inset: 0; z-index: 100; background: rgba(15, 36, 28, .45); display: flex; align-items: flex-end; justify-content: center; }
+.inst-sheet { position: relative; width: 100%; max-width: 520px; background: var(--paper, #fff); border-radius: 22px 22px 0 0; padding: 22px 20px calc(22px + env(safe-area-inset-bottom)); }
+.inst-sheet h3 { margin: 0 0 12px; font-size: 18px; }
+.inst-sheet ol { margin: 0 0 14px; padding-left: 22px; line-height: 1.6; }
+.inst-sheet li + li { margin-top: 6px; }
+.inst-sheet .btn { width: 100%; }
+.inst-note { margin: 12px 0 0; font-size: 13px; color: var(--ink-3, #6b7d75); }
+.inst-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--milk, #f3fbf8); cursor: pointer; font-size: 15px; }
+@media (min-width: 640px) { .inst-bg { align-items: center; } .inst-sheet { border-radius: 22px; } }
