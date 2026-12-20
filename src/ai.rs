@@ -204,7 +204,16 @@ pub async fn vision_json(cx: &Cx, kind: &str, system: &str, prompt: &str, image:
 }
 
 pub async fn stt(cx: &Cx, audio: &[u8]) -> R<String> {
-    let v = run(cx, "stt", STT_MODEL, json!({ "audio": b64(audio), "language": "ko", "task": "transcribe" })).await?;
+    stt_hint(cx, audio, "").await
+}
+
+/// Speech to text, nudged toward words we expect (e.g. the words a child is known to say).
+pub async fn stt_hint(cx: &Cx, audio: &[u8], hint: &str) -> R<String> {
+    let mut input = json!({ "audio": b64(audio), "language": "ko", "task": "transcribe" });
+    if !hint.is_empty() {
+        input["initial_prompt"] = json!(clip(hint, 200));
+    }
+    let v = run(cx, "stt", STT_MODEL, input).await?;
     Ok(s(&v, "text").trim().to_string())
 }
 

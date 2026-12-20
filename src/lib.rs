@@ -31,6 +31,7 @@ mod credits;
 mod remind;
 mod studio;
 mod util;
+mod talk;
 mod voice;
 
 pub use hub::Hub;
@@ -295,6 +296,12 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Patch, ["api", "voice", "clips", id]) => voice::update(cx, u, id, body(&mut req).await?).await,
         (Method::Delete, ["api", "voice", "clips", id]) => voice::delete(cx, u, id).await,
         (Method::Post, ["api", "voice", "say"]) => voice::say(cx, u, body(&mut req).await?).await,
+        (Method::Get, ["api", "talk"]) => talk::list(cx, u, q).await,
+        (Method::Post, ["api", "talk", "say"]) => talk::say(cx, u, body(&mut req).await?).await,
+        (Method::Post, ["api", "talk", "listen"]) => talk::listen(cx, u, body(&mut req).await?).await,
+        (Method::Patch, ["api", "talk", "messages", id]) => talk::teach(cx, u, id, body(&mut req).await?).await,
+        (Method::Delete, ["api", "talk", "messages", id]) => talk::delete_message(cx, u, id).await,
+        (Method::Delete, ["api", "talk", "words", id]) => talk::delete_word(cx, u, id).await,
         // AI 스튜디오
         (Method::Get, ["api", "studio"]) => studio::get(cx, u, q).await,
         (Method::Post, ["api", "studio", "jobs"]) => studio::create(cx, u, body(&mut req).await?).await,

@@ -17,7 +17,7 @@ pub fn norm(t: &str) -> String {
 }
 
 /// Whisper invents these on silence or babble; treat them as "heard nothing".
-fn hallucinated(t: &str) -> bool {
+pub fn hallucinated(t: &str) -> bool {
     let n = norm(t);
     n.is_empty()
         || ["시청해주셔서감사합니다", "구독과좋아요", "구독좋아요", "mbc뉴스", "다음영상에서만나요", "시청해주셔서고맙습니다"].iter().any(|h| n.contains(h) && n.len() <= h.len() + 12)
@@ -62,9 +62,47 @@ pub fn plan(text: &str, clips: &[String]) -> Vec<Part> {
     out
 }
 
-fn out(cx: &Cx, r: &Value) -> Value {
+pub fn out(cx: &Cx, r: &Value) -> Value {
+    let units: Value = serde_json::from_str(&s(r, "units")).unwrap_or_else(|_| json!([]));
     json!({ "id": s(r, "id"), "baby_id": s(r, "baby_id"), "text": s(r, "text"), "heard": s(r, "heard"),
-        "duration_ms": r.get("duration_ms"), "plays": i(r, "plays"), "created_at": i(r, "created_at"), "url": media::url(cx, &s(r, "media_id")) })
+        "duration_ms": r.get("duration_ms"), "plays": i(r, "plays"), "created_at": i(r, "created_at"), "url": media::url(cx, &s(r, "media_id")),
+        "units": units })
+}
+
+/// The child's sound pieces the phone found in a recording: at most 40 of [offset_ms, length_ms, pitch_hz],
+/// each 80 ms .. 2 s inside the first minute. Anything else is dropped.
+pub fn clean_units(v: Option<&Value>) -> String {
+    let list: Vec<Value> = v
+        .and_then(|x| x.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|u| {
+                    let u = u.as_array()?;
+                    let n = |k: usize| u.get(k).and_then(|x| x.as_f64()).map(|x| x.round() as i64);
+                    let (o, l, hz) = (n(0)?, n(1)?, n(2).unwrap_or(0));
+                    ((0..60_000).contains(&o) && (80..=2_000).contains(&l)).then(|| json!([o, l, hz.clamp(0, 2_000)]))
+                })
+                .take(40)
+                .collect()
+        })
+        .unwrap_or_default();
+    Value::Array(list).to_string()
+}
+
+/// Keep a recording of the child as a voice clip (the clip list, 들려주기 and the child's babble voice use it).
+pub async fn keep(cx: &Cx, u: &User, baby_id: &str, audio_id: &str, text: &str, heard: &str, dur: Option<i64>, units: String) -> R<Value> {
+    let n = db::one(&cx.db, "SELECT COUNT(*) AS n FROM voice_clips WHERE baby_id = ?1", a![baby_id]).await?.map(|r| i(&r, "n")).unwrap_or(0);
+    if n >= MAX_CLIPS {
+        return Err(bad("목소리는 아기마다 300개까지 저장돼요. 목소리 모음에서 안 쓰는 녹음을 지워 주세요."));
+    }
+    let id = uid();
+    db::run(
+        &cx.db,
+        "INSERT INTO voice_clips (id, family_id, baby_id, media_id, text, norm, heard, duration_ms, created_by, created_at, units) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        a![id.clone(), u.family()?.to_string(), baby_id, audio_id, text, norm(text), heard, dur.map(|d| d.clamp(0, 60_000)), u.id.clone(), now(), units],
+    )
+    .await?;
+    db::one(&cx.db, "SELECT * FROM voice_clips WHERE id = ?1", a![id]).await?.ok_or_else(not_found)
 }
 
 pub async fn list(cx: &Cx, u: &User, q: Value) -> R<Response> {
@@ -76,10 +114,6 @@ pub async fn list(cx: &Cx, u: &User, q: Value) -> R<Response> {
 pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let bb = baby(cx, u, os(&body, "baby_id")).await?;
     let bid = s(&bb, "id");
-    let n = db::one(&cx.db, "SELECT COUNT(*) AS n FROM voice_clips WHERE baby_id = ?1", a![bid.clone()]).await?.map(|r| i(&r, "n")).unwrap_or(0);
-    if n >= MAX_CLIPS {
-        return Err(bad("목소리는 아기마다 300개까지 저장돼요. 안 쓰는 녹음을 지워 주세요."));
-    }
     if !db::rate_ok(&cx.db, &format!("voice:{}", u.id), 120, HOUR).await? {
         return Err(too_many());
     }
@@ -93,15 +127,8 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     let heard = if typed.is_empty() { ai::stt(cx, &audio).await.unwrap_or_default() } else { String::new() };
     let heard = if hallucinated(&heard) { String::new() } else { heard.trim().chars().take(100).collect() };
     let text = if typed.is_empty() { heard.clone() } else { typed };
-    let id = uid();
-    let dur = body.get("duration_ms").and_then(|x| x.as_i64()).map(|d| d.clamp(0, 60_000));
-    db::run(
-        &cx.db,
-        "INSERT INTO voice_clips (id, family_id, baby_id, media_id, text, norm, heard, duration_ms, created_by, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-        a![id.clone(), u.family()?.to_string(), bid, aid, text.clone(), norm(&text), heard, dur, u.id.clone(), now()],
-    )
-    .await?;
-    let r = db::one(&cx.db, "SELECT * FROM voice_clips WHERE id = ?1", a![id]).await?.ok_or_else(not_found)?;
+    let dur = body.get("duration_ms").and_then(|x| x.as_i64());
+    let r = keep(cx, u, &bid, &aid, &text, &heard, dur, clean_units(body.get("units"))).await?;
     ok(json!({ "clip": out(cx, &r) }))
 }
 
@@ -170,6 +197,12 @@ mod tests {
     fn empty_text_is_ignored() {
         assert_eq!(names("멍멍", &["", "멍멍"]), vec!["멍멍"]);
         assert!(names("  ", &["엄마"]).is_empty());
+    }
+    #[test]
+    fn units_are_bounded() {
+        let v = json!([[0, 300, 420], [100, 20, 400], ["x"], [59_000, 1_500, 9_000], [70_000, 300, 0]]);
+        assert_eq!(clean_units(Some(&v)), "[[0,300,420],[59000,1500,2000]]");
+        assert_eq!(clean_units(None), "[]");
     }
     #[test]
     fn whisper_noise() {

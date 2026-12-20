@@ -38,6 +38,7 @@ export async function more(el, route) {
     h('div', { class: 'list' },
       li('#info', '육아정보', '월령별 가이드·추천 식단'),
       li('#studio', 'AI 스튜디오', 'AI 영상·AI 이미지 만들기'),
+      li('#voice', '아이와 대화하기', '쓴 말은 아이 목소리로 · 아이 말은 글로 · 목소리 모음'),
       li('#more/account', '계정·동네 설정', u.nb_name ? `${u.nb_name} · 반경 ${u.radius_km}km` : '동네 인증 필요')),
     h('div', { class: 'sec-h' }, h('h3', null, 'AI 베이비시터 알림')),
     sitterAlerts(),

@@ -587,6 +587,8 @@ body.sitter-on main.view { padding-bottom: 0; }
 .hero + .sec-h { margin-top: 18px; }
 .rec-grid + .photo-rec { margin-top: 10px; }
 .photo-rec + * { margin-top: 12px; }
+a.photo-rec { text-decoration: none; }
+.photo-rec + .photo-rec { margin-top: 8px; }
 @media (max-width: 350px) { .rec b { font-size: 13px; } .rec .ic { width: 26px; height: 26px; } }
 
 /* 초대 코드가 있어요 (sign-in / sign-up) */
@@ -976,3 +978,27 @@ button.studio-ref.add { border: 2px dashed var(--line, #dfe8e4); background: tra
 .inst-acts .linkbtn { font-size: 13px; color: var(--ink-3); }
 .inst-steps { margin: 0 0 14px; padding-left: 22px; line-height: 1.6; }
 .inst-steps li + li { margin-top: 6px; }
+
+/* 아이와 대화하기 */
+.talk-learn { background: var(--brand-soft); border-radius: var(--radius); padding: 12px 14px; font-size: 14px; }
+.talk-learn .bar { height: 8px; border-radius: 99px; background: rgba(255,255,255,.75); margin: 8px 0 6px; overflow: hidden; }
+.talk-learn .bar i { display: block; height: 100%; border-radius: 99px; background: var(--brand); transition: width .4s; }
+.talk-learn p { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; }
+.talk-msgs { min-height: 160px; }
+.talk-empty { text-align: center; color: var(--ink-2); padding: 28px 12px; font-size: 14px; }
+.talk-empty b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 6px; }
+.talk-baby .b { background: var(--paper); box-shadow: var(--shadow); border-top-left-radius: 8px; }
+.talk-who { font-size: 12px; font-weight: 700; color: var(--ink-3); margin: 0 0 4px 4px; }
+.talk-said { font-size: 17px; }
+.talk-meaning { margin-top: 6px; color: var(--ink-2); font-size: 14px; }
+.talk-play { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.talk-words { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.talk-words:empty { display: none; }
+.talk-w { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: rgba(255,255,255,.35); }
+.talk-w.own { background: rgba(255,255,255,.75); color: var(--ink); }
+.talk-w.on { outline: 2px solid #fff; }
+.msg .meta .chip { font-size: 11px; padding: 1px 8px; min-height: 0; }
+.talk-status { font-size: 13px; min-height: 18px; margin: 0 4px 6px; }
+.talk-status:empty { display: none; }
+.talk-composer input { border: 0; box-shadow: none !important; background: transparent; min-height: 44px; }
+.talk-credit { font-size: 11px; margin: 6px 4px 0; }

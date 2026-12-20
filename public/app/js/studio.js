@@ -435,7 +435,7 @@ export async function studio(el, route) {
         h('div', { class: 'card', style: { marginTop: '12px' } },
           h('label', { class: 'field' }, h('span', null, '영상 제목 (처음에 크게 나와요)'), titleIn),
           h('label', { class: 'field' }, h('span', null, `${b.name} 목소리로 넣을 말`), sayIn,
-            h('small', { class: 'muted' }, h('a', { href: '#voice', onclick: () => close() }, '아이 목소리'), '에 녹음해 둔 말만 넣을 수 있어요.')),
+            h('small', { class: 'muted' }, h('a', { href: '#voice', onclick: () => close() }, '아이와 대화하기'), '의 목소리 모음에 녹음해 둔 말만 넣을 수 있어요.')),
           sayNote),
         h('div', { style: { marginTop: '12px' } }, makeBtn, prog, live),
         out);

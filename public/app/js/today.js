@@ -69,6 +69,8 @@ export async function today(el) {
         tile('more', ['grow', 'note'], '더보기', '유축·키·목욕', () => moreSheet(load, redraw))),
       h('button', { type: 'button', class: 'photo-rec', onclick: busy(() => photoRecord(load)) }, icon('cam'),
         h('span', null, h('b', null, '사진 찍어 기록하기'), h('small', null, '젖병 눈금·이유식·기저귀·체온계·체중계·기록지'))),
+      h('a', { class: 'photo-rec talk-rec', href: '#voice' }, icon('mic'),
+        h('span', null, h('b', null, `${b.name}${((c) => c >= 0 && c < 11172 && c % 28)(b.name.charCodeAt(b.name.length - 1) - 0xac00) ? '과' : '와'} 대화하기`), h('small', null, `쓴 말은 ${b.name} 목소리로, ${b.name} 말은 글로`))),
       h('div', { class: 'sec-h' }, h('h3', null, '오늘 할 일'), h('a', { href: '#checklist' }, '체크리스트 ›')),
       todoBox,
       h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘 기록`), h('a', { href: '#logs' }, '전체 보기')),
@@ -146,7 +148,7 @@ function moreSheet(reload, redraw) {
     item(['grow', 'bath'], '목욕', '지금 시간으로 바로 기록해요', async () => { const r = await saveLog({ category: 'BATH', value: {} }); undoToast('목욕 기록했어요', r.log?.id, reload); reload(); }),
     item(['grow', 'note'], '메모', '아기에 대해 적어 두기', () => noteSheet(reload)),
     item(['health', 'bell'], '알림 시간', '수유·약·이유식 알림 정하기 · AI 베이비시터 추천', () => { location.hash = '#reminders'; }),
-    item(['grow', 'mic'], '아이 목소리', '녹음해 두고 글자로 골라 들려주기', () => { location.hash = '#voice'; }),
+    item(['grow', 'mic'], '아이와 대화하기', '쓴 말은 아이 목소리로, 아이 말은 글로', () => { location.hash = '#voice'; }),
     item(['health', 'doctor'], '건강 기록', '병원 진료·증상 메모·진료용 요약', () => healthSheet(reload).catch(fail))); });
 }
 

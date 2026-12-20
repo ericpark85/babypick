@@ -196,6 +196,33 @@ console.log('voice');
   r = await api('POST', '/api/voice/say', { baby_id: BABY, text: '사랑해' }, A); check('voice: deleted clip not used', r.s === 200 && r.j.missing.join() === '사랑해', r.j);
 }
 
+console.log('talk (아이와 대화하기)');
+{
+  const wav = Buffer.concat([Buffer.from('RIFF'), Buffer.from([36, 8, 0, 0]), Buffer.from('WAVEfmt '), Buffer.from([16, 0, 0, 0, 1, 0, 1, 0, 0x40, 0x1f, 0, 0, 0x80, 0x3e, 0, 0, 2, 0, 16, 0]), Buffer.from('data'), Buffer.from([0, 8, 0, 0]), Buffer.alloc(2048)]).toString('base64');
+  r = await api('GET', '/api/talk?baby_id=' + BABY, undefined, A); check('talk: empty chat', r.s === 200 && Array.isArray(r.j.messages) && r.j.learn && Array.isArray(r.j.own), r.j);
+  r = await api('POST', '/api/talk/say', { baby_id: BABY, text: '' }, A); check('talk: empty line refused', r.s === 400, r.j);
+  r = await api('POST', '/api/talk/say', { baby_id: BABY, text: '엄마 사랑해' }, A); check('talk: say keeps the line, babble for unrecorded words', r.s === 200 && r.j.message?.who === 'parent' && r.j.parts.every((p) => p.babble) && r.j.message.voice === 'own:0,babble:2', r.j);
+  r = await api('POST', '/api/talk/say', { baby_id: BABY, text: '엄마 사랑해', replay: true }, A); check('talk: replay keeps nothing', r.s === 200 && !r.j.message && r.j.parts.length === 2, r.j);
+  r = await api('POST', '/api/media', { data: wav, mime: 'audio/wav', kind: 'audio' }, A); const AUD = r.j.id;
+  r = await api('POST', '/api/talk/listen', { baby_id: BABY, audio_id: AUD, duration_ms: 900, units: [[0, 300, 410], [400, 20, 0], ['x']], kind: 'babble' }, A);
+  check('talk: listen (no AI) writes a gentle babble line and keeps the clip', r.s === 200 && r.j.message?.who === 'baby' && r.j.message.text === '(옹알옹알)' && r.j.message.meaning && r.j.clip?.units?.length === 1, r.j);
+  const BM = r.j.message?.id, CLIP = r.j.clip?.id;
+  r = await api('POST', '/api/talk/listen', { baby_id: BABY, audio_id: PHOTO }, A); check('talk: listen refuses a photo', r.s === 400, r.j);
+  r = await api('PATCH', '/api/talk/messages/' + BM, { text: '', meaning: 'x' }, A); check('talk: teach needs the word', r.s === 400, r.j);
+  r = await api('PATCH', '/api/talk/messages/' + BM, { text: '까까', meaning: '과자 주세요' }, C); check('talk: other family cannot teach', r.s >= 400 && r.s < 500, r.j);
+  r = await api('PATCH', '/api/talk/messages/' + BM, { text: '까까', meaning: '과자 주세요' }, A); check('talk: teach a word', r.s === 200 && r.j.message.learned && r.j.word?.said === '까까', r.j);
+  r = await api('GET', '/api/voice/clips?baby_id=' + BABY, undefined, A); check('talk: taught word names the clip', r.s === 200 && r.j.clips.some((c) => c.id === CLIP && c.text === '까까'), r.j);
+  r = await api('POST', '/api/talk/say', { baby_id: BABY, text: '까까 먹자' }, A); check('talk: the child\'s own word is played from the recording', r.s === 200 && r.j.parts[0]?.clip?.id === CLIP && r.j.parts[1]?.babble === '먹자', r.j);
+  r = await api('GET', '/api/talk?baby_id=' + BABY, undefined, B); check('talk: family sees chat, words and own pieces', r.s === 200 && r.j.messages.length === 3 && r.j.words.length === 1 && r.j.learn.pieces === 1 && r.j.own.length === 1, r.j);
+  r = await api('GET', '/api/talk?baby_id=' + BABY, undefined, C); check('talk: other family blocked', r.s >= 400 && r.s < 500, r.j);
+  const PM = (await api('GET', '/api/talk?baby_id=' + BABY, undefined, A)).j.messages.find((m) => m.who === 'parent')?.id;
+  r = await api('PATCH', '/api/talk/messages/' + PM, { text: '엄마' }, A); check('talk: only the child\'s lines can be taught', r.s === 400, r.j);
+  r = await api('DELETE', '/api/talk/words/' + (await api('GET', '/api/talk?baby_id=' + BABY, undefined, A)).j.words[0].id, undefined, A); check('talk: forget a word', r.s === 200, r.j);
+  r = await api('DELETE', '/api/talk/messages/' + BM, undefined, A); check('talk: delete a line', r.s === 200, r.j);
+  r = await api('DELETE', '/api/voice/clips/' + CLIP, undefined, A);
+  r = await api('GET', '/voicebank/baby.json'); check('talk: baby voice bank is served', r.s === 200 && r.j.units?.length > 50, r.s);
+}
+
 console.log('studio');
 {
   const sleep = (ms) => new Promise((r2) => setTimeout(r2, ms));
