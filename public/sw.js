@@ -1,5 +1,5 @@
 // BabyPick service worker: app shell offline, network-first for pages, never caches the API.
-const V = 'bp-v41';
+const V = 'bp-v42';
 const SHELL = ['/app/', '/app/app.css', '/assets/base.css', '/icon.svg', '/icon-192.png', '/apple-touch-icon.png', '/assets/install.js', '/manifest.webmanifest',
   '/app/js/theme.js', '/app/js/main.js', '/app/js/core.js', '/app/js/today.js', '/app/js/chat.js', '/app/js/calendar.js', '/app/js/local.js', '/app/js/market.js', '/app/js/health.js', '/app/js/more.js', '/app/js/info.js', '/app/js/journal.js', '/app/js/sitter.js', '/app/js/voice.js', '/app/js/babyvoice.js', '/app/js/studio.js', '/app/js/credits.js', '/app/js/reminders.js', '/app/js/notice.js', '/app/js/checklist.js', '/app/js/install.js', '/app/bebe.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

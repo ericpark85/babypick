@@ -41,7 +41,7 @@ http.createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/api/v3/contents/generations/tasks') {
       const j = JSON.parse(body || '{}');
       const img = j.content?.find((c) => c.type === 'image_url')?.image_url?.url || '';
-      if (!j.model || !img.startsWith('data:image/') || !(Number.isInteger(j.duration) && j.duration >= 2 && j.duration <= 12)) return send(400, { error: { code: 'InvalidParameter' } });
+      if (!j.model || !img.startsWith('data:image/') || !(Number.isInteger(j.duration) && j.duration >= 2 && j.duration <= 12) || j.watermark !== false) return send(400, { error: { code: 'InvalidParameter' } });
       const id = 'cgt-mock-' + (tasks.size + 1);
       tasks.set(id, { polls: 0, fail: /sleeping/.test(j.content[0].text) });
       taskLog.push({ id, model: j.model, resolution: j.resolution, audio: 'generate_audio' in j });

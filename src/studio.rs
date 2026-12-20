@@ -99,6 +99,8 @@ fn out(cx: &Cx, r: &Value) -> Value {
         "video": if done && kind_of(r) == "video" { Value::String(video_url(cx, &id)) } else { Value::Null },
         "image": if done && kind_of(r) == "image" { Value::String(video_url(cx, &id)) } else { Value::Null },
         "kind": kind_of(r), "label": r.get("label"), "prompt": r.get("prompt"), "secs": i(r, "secs").max(if kind_of(r) == "video" { 5 } else { 0 }),
+        // older clips carry the video service's own "AI generated"; newer ones get ours when they leave the app
+        "provider_mark": r.get("wm").and_then(|x| x.as_i64()).unwrap_or(1) == 1,
         "mime": r.get("mime"), "size": r.get("size"),
         "share": r.get("share_token").and_then(|x| x.as_str()).map(|tk| share_url(cx, tk)),
     })
@@ -307,7 +309,9 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
                 { "type": "text", "text": text },
                 { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", b64(&img)) } }
             ],
-            "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": secs, "watermark": true,
+            "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": secs,
+            // no service mark: the app draws "Prototie AI generated" on every copy that leaves it (studio.js AI_MARK)
+            "watermark": false,
             "safety_identifier": safety,
         });
         let (st, v) = crate::net::json(Method::Post, &format!("{}/contents/generations/tasks", base(cx)), &[("authorization", &auth)], Some(&req)).await?;
@@ -343,8 +347,8 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
         let t = now();
         db::run(
             &cx.db,
-            "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at, kind, label, prompt, grp, seq, tpl, secs)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8,'video',?10,?11,?12,?13,?14,?15)",
+            "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at, kind, label, prompt, grp, seq, tpl, secs, wm)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8,'video',?10,?11,?12,?13,?14,?15,0)",
             a![id.clone(), fid.clone(), s(&bb, "id"), u.id.clone(), pid, tpl.clone(), task, t, spent, if free { "free" } else { "hd" }, label.clone(), grp.clone(), seq as i64, tpl.clone(), secs],
         )
         .await?;
@@ -773,7 +777,7 @@ async fn shared(cx: &Cx, tk: &str) -> R<Option<Value>> {
     if tk.len() < 10 || tk.len() > 40 || !tk.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Ok(None);
     }
-    db::one(&cx.db, "SELECT sh.token, sh.title, sh.job_id, j.photo_id, j.secs, j.size FROM studio_shares sh JOIN studio_jobs j ON j.id = sh.job_id WHERE sh.token = ?1 AND j.status = 'done'", a![tk]).await
+    db::one(&cx.db, "SELECT sh.token, sh.title, sh.job_id, j.photo_id, j.secs, j.size, j.wm FROM studio_shares sh JOIN studio_jobs j ON j.id = sh.job_id WHERE sh.token = ?1 AND j.status = 'done'", a![tk]).await
 }
 
 /// GET /v/<token>[/video.mp4|/poster]
@@ -794,7 +798,7 @@ pub async fn share_public(cx: &Cx, tk: &str, part: &str, range_h: Option<String>
         }
         ("", Some(sh)) => {
             db::run(&cx.db, "UPDATE studio_shares SET views = views + 1 WHERE token = ?1", a![tk]).await?;
-            html(share_page(&cx.site(), tk, &s(&sh, "title")), 200)
+            html(share_page(&cx.site(), tk, &s(&sh, "title"), i(&sh, "wm") == 0), 200)
         }
         ("", None) => html(share_gone(&cx.site()), 404),
         _ => Err(not_found()),
@@ -812,9 +816,10 @@ const SHARE_FOOT: &str = r#"<footer><div class="links"><a href="/terms/">서비�
 (주)프로토타이 · 대표이사 박승현 · 사업자등록번호 589-86-03334 · 통신판매업신고 제2025-서울강남-03320호<br>
 서울시 강남구 논현로79길 48-1, 작심오피스빌딩 3층 · prototie@prototie.net · 070-8028-2660</footer>"#;
 
-const SHARE_CSS: &str = "*{box-sizing:border-box}body{margin:0;background:#f3fbf8;color:#17322b;font:16px/1.55 Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;-webkit-text-size-adjust:100%}main{max-width:560px;margin:0 auto;padding:16px 16px 8px}.brand{display:flex;align-items:center;gap:8px;font-weight:800;color:#1f7a63;text-decoration:none;margin:4px 0 14px}.brand img{width:28px;height:28px;border-radius:8px}h1{font-size:21px;margin:0 0 4px;letter-spacing:-.02em}.sub{color:#5b7069;font-size:13px;margin:0 0 12px}video{display:block;width:100%;max-height:72vh;background:#000;border-radius:16px}.row{display:flex;gap:8px;margin-top:12px}.btn{flex:1;min-height:52px;border-radius:999px;border:1.5px solid #cfe6dd;background:#fff;color:#17322b;font:700 15px/1 inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}.btn.p{background:#7fd8bb;border-color:#7fd8bb;color:#0f3a2e}.cta{margin-top:22px;padding:16px;border-radius:18px;background:#fff;border:1px solid #e1efe9}.cta b{display:block;margin-bottom:4px}.cta p{margin:0 0 12px;color:#5b7069;font-size:14px}.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17322b;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s}.toast.on{opacity:1}footer{max-width:560px;margin:24px auto 0;padding:16px;color:#7a8c86;font-size:11.5px;line-height:1.7;border-top:1px solid #e1efe9}footer .links{display:flex;gap:12px;margin-bottom:6px}footer a{color:#5b7069}";
+const SHARE_CSS: &str = "*{box-sizing:border-box}body{margin:0;background:#f3fbf8;color:#17322b;font:16px/1.55 Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;-webkit-text-size-adjust:100%}main{max-width:560px;margin:0 auto;padding:16px 16px 8px}.brand{display:flex;align-items:center;gap:8px;font-weight:800;color:#1f7a63;text-decoration:none;margin:4px 0 14px}.brand img{width:28px;height:28px;border-radius:8px}h1{font-size:21px;margin:0 0 4px;letter-spacing:-.02em}.sub{color:#5b7069;font-size:13px;margin:0 0 12px}.vid{position:relative}video{display:block;width:100%;max-height:72vh;background:#000;border-radius:16px}.mark{position:absolute;right:12px;top:12px;padding:3px 8px;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:11.5px;font-weight:600;pointer-events:none}.row{display:flex;gap:8px;margin-top:12px}.btn{flex:1;min-height:52px;border-radius:999px;border:1.5px solid #cfe6dd;background:#fff;color:#17322b;font:700 15px/1 inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}.btn.p{background:#7fd8bb;border-color:#7fd8bb;color:#0f3a2e}.cta{margin-top:22px;padding:16px;border-radius:18px;background:#fff;border:1px solid #e1efe9}.cta b{display:block;margin-bottom:4px}.cta p{margin:0 0 12px;color:#5b7069;font-size:14px}.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17322b;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s}.toast.on{opacity:1}footer{max-width:560px;margin:24px auto 0;padding:16px;color:#7a8c86;font-size:11.5px;line-height:1.7;border-top:1px solid #e1efe9}footer .links{display:flex;gap:12px;margin-bottom:6px}footer a{color:#5b7069}";
 
-fn share_page(site: &str, tk: &str, title: &str) -> String {
+fn share_page(site: &str, tk: &str, title: &str, mark: bool) -> String {
+    let mark = if mark { r#"<span class="mark">Prototie AI generated</span>"# } else { "" };
     let t = if title.is_empty() { "우리 아이 AI 영상".to_string() } else { crate::report::html_esc(title) };
     let url = format!("{site}/v/{tk}");
     format!(r#"<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -826,7 +831,7 @@ fn share_page(site: &str, tk: &str, title: &str) -> String {
 <link rel="icon" href="/icon.svg"><style>{SHARE_CSS}</style></head><body><main>
 <a class="brand" href="/"><img src="/icon-192.png" alt="">베이비픽</a>
 <h1>{t}</h1><p class="sub">베이비픽 AI 스튜디오로 만든 영상 · AI로 만든 영상이에요</p>
-<video src="/v/{tk}/video.mp4" poster="/v/{tk}/poster" controls playsinline preload="metadata"></video>
+<div class="vid"><video src="/v/{tk}/video.mp4" poster="/v/{tk}/poster" controls playsinline preload="metadata"></video>{mark}</div>
 <div class="row"><button class="btn" id="copy" type="button">링크 복사</button><button class="btn p" id="share" type="button">공유하기</button></div>
 <div class="cta"><b>우리 아이 사진으로도 만들어 보세요</b><p>베이비픽은 수유·잠·기저귀 기록과 AI 베이비시터, 사진으로 만드는 AI 영상까지 한 곳에서 챙기는 육아 앱이에요.</p><a class="btn p" href="/">베이비픽 시작하기</a></div>
 </main>{SHARE_FOOT}<div class="toast" id="toast"></div>
@@ -848,7 +853,8 @@ mod tests {
     use super::*;
     #[test]
     fn share_page_is_safe() {
-        let p = share_page("https://babypick.net", "abcDEF123456", "<b>하늘</b>");
+        let p = share_page("https://babypick.net", "abcDEF123456", "<b>하늘</b>", true);
+        assert!(p.contains("Prototie AI generated"));
         assert!(p.contains("&lt;b&gt;하늘&lt;/b&gt;") && !p.contains("<b>하늘</b>"));
         assert!(p.contains("og:video") && p.contains("https://babypick.net/v/abcDEF123456/poster"));
         assert!(p.contains("589-86-03334") && share_gone("https://babypick.net").contains("589-86-03334"));

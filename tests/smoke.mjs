@@ -262,7 +262,7 @@ console.log('studio');
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'dance', consent: true }, A); check('studio: unknown motion', r.s === 400, r.j);
     r = await api('POST', '/api/media', { data: Buffer.alloc(64).toString('base64'), mime: 'audio/wav', kind: 'audio' }, A);
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: r.j.id, motion: 'smile', consent: true }, A); check('studio: audio is not a photo', r.s === 400, r.j);
-    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, A); check('studio: create uses credits', r.s === 200 && r.j.job?.status === 'running', r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true }, A); check('studio: create uses credits', r.s === 200 && r.j.job?.status === 'running' && r.j.job.provider_mark === false, r.j);
     const J = r.j.job?.id;
     r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, B); check('credits: family shares the wallet', r.j.paid.balance === 350, r.j.paid);
     r = await api('GET', '/api/studio/jobs/' + J, undefined, C); check('studio: other family blocked', r.s >= 400 && r.s < 500, r.j);

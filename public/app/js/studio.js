@@ -19,7 +19,7 @@ const FPS = 30;
 const FRAMES = { portrait: [720, 1280], landscape: [1280, 720], square: [960, 960] };
 const SHAPES = [['auto', '사진에 맞춤'], ['portrait', '세로'], ['landscape', '가로'], ['square', '정사각']];
 /** A video big enough to watch: fills the screen, big buttons for 전체화면 / 저장 / 닫기 (back key closes it too). */
-export function openViewer(src, { title = '', name = '', onShare = null } = {}) {
+export function openViewer(src, { title = '', name = '', onShare = null, onSave = null } = {}) {
   sheet(title, (close) => {
     const v = h('video', { class: 'viewer-video', src, controls: true, playsinline: true, autoplay: true, loop: true });
     const full = async () => {
@@ -34,7 +34,7 @@ export function openViewer(src, { title = '', name = '', onShare = null } = {}) 
     return h('div', { class: 'viewer' }, v,
       h('div', { class: 'actions viewer-actions' },
         h('button', { type: 'button', class: 'btn', onclick: full }, '전체화면'),
-        name ? h('a', { class: 'btn', href: src, download: name }, '저장') : null,
+        onSave ? h('button', { type: 'button', class: 'btn', onclick: busy(onSave) }, '저장') : name ? h('a', { class: 'btn', href: src, download: name }, '저장') : null,
         onShare ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); setTimeout(onShare, 60); } }, '공유') : null,
         h('button', { type: 'button', class: 'btn primary', onclick: () => close() }, '닫기')));
   }, { cls: 'sheet-viewer', onClose: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); } });
@@ -85,10 +85,9 @@ export function shareSheet(job, onChange) {
         } }, name)),
         h('button', { type: 'button', class: 'share-sns', onclick: () => native() }, '더보기')),
         h('button', { type: 'button', class: 'btn block', style: { marginTop: '12px' }, onclick: busy(async () => {
-          const blob = await (await fetch(job.video)).blob();
-          const file = new File([blob], 'babypick-ai.mp4', { type: blob.type || 'video/mp4' });
+          const file = await clipFile(job, 'babypick-ai.mp4');
           if (navigator.canShare?.({ files: [file] })) await native([file]);
-          else { const a = h('a', { href: URL.createObjectURL(blob), download: file.name }); a.click(); toast('이 기기는 파일 공유가 안 돼서 저장했어요.'); }
+          else { saveFile(file); toast('이 기기는 파일 공유가 안 돼서 저장했어요.'); }
         }) }, '영상 파일로 보내기 (인스타그램·카카오톡)'),
         h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '10px 0 0' } }, '링크를 받은 누구나 볼 수 있어요. 영상을 지우거나 공유를 멈추면 링크가 바로 닫혀요.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn danger', onclick: busy(async () => {
@@ -111,7 +110,9 @@ export function frameFor(dims, pick = 'auto') {
   return n ? best : 'portrait';
 }
 const bar = () => Math.round(H * 0.094); // 시네마 필름 letterbox
-const PHOTO_S = 3.4, TR_S = 0.7, END_S = 1.8;
+const PHOTO_S = 3.4, TR_S = 0.7, END_S = 3.2, TITLE_S = 3.4;
+/** The mark on every video that leaves the app (the video service's own "AI generated" is turned off). */
+export const AI_MARK = 'Prototie AI generated';
 const FONT = "-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
 const STYLES = [['full', '꽉 찬 화면'], ['album', '포근한 앨범'], ['film', '시네마 필름']];
 
@@ -160,6 +161,103 @@ function wrapText(g, text, maxW) {
   return out.slice(0, 3);
 }
 function rrect(g, x, y, w, hh, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, hh, r); else g.rect(x, y, w, hh); }
+/** Letters that rise in one after another (centered at cx). spacing: extra px between letters. */
+function revealLine(g, line, cx, y, t, { stagger = 0.045, dur = 0.6, rise = 22, spacing = 0 } = {}) {
+  const chars = [...line], ws = chars.map((c) => g.measureText(c).width);
+  let x = cx - (ws.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1)) / 2;
+  g.textAlign = 'left';
+  chars.forEach((c, i) => {
+    const k = ease((t - i * stagger) / dur);
+    if (k > 0) { g.save(); g.globalAlpha *= k; g.fillText(c, x, y + (1 - k) * rise); g.restore(); }
+    x += ws[i] + spacing;
+  });
+  return chars.length * stagger + dur; // when the last letter is in
+}
+/** Lines broken between words (a word longer than a line is broken by letters). */
+function wrapWords(g, text, maxW) {
+  const out = []; let line = '';
+  for (const w of text.trim().split(/\s+/)) {
+    const next = line ? line + ' ' + w : w;
+    if (g.measureText(next).width <= maxW) { line = next; continue; }
+    if (line) out.push(line);
+    if (g.measureText(w).width <= maxW) line = w; else { const parts = wrapText(g, w, maxW); line = parts.pop() || ''; out.push(...parts); }
+  }
+  if (line) out.push(line);
+  return out;
+}
+/** The largest size (down to 60%) at which the title fits in one line, else two balanced lines. */
+function fitTitle(g, text, maxW, size, weight) {
+  const font = (s) => { g.font = `${weight} ${s}px ${FONT}`; };
+  for (let s = size; s >= size * 0.82; s -= 2) { font(s); if (g.measureText(text).width <= maxW) return { size: s, lines: [text] }; }
+  let s = size, lines;
+  for (; s > size * 0.6; s -= 2) {
+    font(s);
+    // two lines of about the same width read better than a long line and a short one
+    lines = wrapWords(g, text, Math.max(maxW * 0.55, g.measureText(text).width / 2 + s));
+    if (lines.length <= 2 && lines.every((l) => g.measureText(l).width <= maxW)) break;
+  }
+  return { size: s, lines: lines.slice(0, 2) };
+}
+const spaced = (s) => [...s].join('\u200a');
+/** Bottom-right "Prototie AI generated" (inside the lower bar for 시네마 필름). */
+function aiMark(g, style) {
+  const s = Math.max(14, Math.round(Math.min(W, H) * 0.026)), m = Math.round(s * 1.15);
+  g.save();
+  g.font = `600 ${s}px ${FONT}`; g.textAlign = 'right'; g.textBaseline = 'middle';
+  // a soft dark backing keeps it readable on white or bright pictures
+  const tw = g.measureText(AI_MARK).width, px = Math.round(s * 0.55), ph = Math.round(s * 1.6);
+  const cy = style === 'film' ? H - Math.round(s * 1.25) : H - m - ph / 2;
+  g.fillStyle = 'rgba(0,0,0,.34)'; rrect(g, W - m - tw - px * 2, cy - ph / 2, tw + px * 2, ph, ph / 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.92)';
+  g.fillText(AI_MARK, W - m - px, cy + 1);
+  g.restore();
+}
+/** Opening title over the first shot: a soft dim, the date, a short line drawn out, then the title letter by letter. */
+function openingTitle(g, title, t) {
+  const out = ease((TITLE_S - t) / 0.6), dim = Math.min(ease(t / 0.5), out);
+  if (dim <= 0) return;
+  g.save();
+  g.fillStyle = `rgba(10,16,14,${0.42 * dim})`; g.fillRect(0, 0, W, H);
+  g.globalAlpha = out; g.translate(0, (1 - out) * -16);
+  const cy = W > H ? H * 0.52 : H * 0.6;
+  const { size, lines } = fitTitle(g, title, W * 0.82, Math.round(Math.min(W, H) * 0.092), 700);
+  const lh = size * 1.22, top = cy - (lines.length - 1) * lh / 2;
+  g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 22; g.shadowOffsetY = 2;
+  // date above, a line between
+  const ds = Math.round(size * 0.34);
+  g.font = `500 ${ds}px ${FONT}`;
+  g.save(); g.globalAlpha *= 0.9; revealLine(g, kstDate().replaceAll('-', '. '), W / 2, top - lh * 0.5 - ds * 2.1, t - 0.25, { stagger: 0.02, rise: 8, spacing: ds * 0.18 }); g.restore();
+  const lw = W * 0.09 * ease((t - 0.55) / 0.6);
+  if (lw > 0) { g.fillRect(W / 2 - lw / 2, top - lh * 0.5 - ds * 0.9, lw, Math.max(2, size * 0.035)); }
+  g.font = `700 ${size}px ${FONT}`;
+  lines.forEach((l, i) => revealLine(g, l, W / 2, top + i * lh, t - 0.75 - i * 0.25));
+  g.restore();
+}
+/** Closing card: the last shot frosts over, the title comes in letter by letter, then the date and BabyPick. */
+function closingCard(g, last, title, p0, style) {
+  const film = style === 'film', e = ease(p0 / 0.9);
+  g.save();
+  if (!film && last?.back) { g.globalAlpha = e; g.drawImage(last.back, 0, 0, W, H); g.globalAlpha = 1; }
+  g.fillStyle = film ? `rgba(11,11,12,${0.9 * e})` : `rgba(255,248,241,${0.8 * e})`; g.fillRect(0, 0, W, H);
+  const ink = film ? '#fff' : '#22302b', soft = film ? 'rgba(255,255,255,.62)' : 'rgba(34,48,43,.58)';
+  const { size, lines } = fitTitle(g, title, W * 0.8, Math.round(Math.min(W, H) * 0.078), 700);
+  const lh = size * 1.22, cy = H * 0.47, top = cy - (lines.length - 1) * lh / 2;
+  g.textBaseline = 'middle'; g.fillStyle = ink;
+  g.font = `700 ${size}px ${FONT}`;
+  lines.forEach((l, i) => revealLine(g, l, W / 2, top + i * lh, p0 - 0.45 - i * 0.2, { rise: 16 }));
+  const below = top + (lines.length - 1) * lh + lh * 0.5;
+  const lw = W * 0.07 * ease((p0 - 1.0) / 0.6);
+  if (lw > 0) { g.fillStyle = soft; g.fillRect(W / 2 - lw / 2, below + size * 0.45, lw, Math.max(2, size * 0.03)); }
+  const ds = Math.round(size * 0.36);
+  g.fillStyle = soft; g.font = `500 ${ds}px ${FONT}`;
+  revealLine(g, kstDate().replaceAll('-', '. '), W / 2, below + size * 0.45 + ds * 1.9, p0 - 1.15, { stagger: 0.02, rise: 8, spacing: ds * 0.18 });
+  const bk = ease((p0 - 1.6) / 0.7);
+  if (bk > 0) {
+    g.globalAlpha = bk; g.fillStyle = soft; g.font = `700 ${Math.round(ds * 0.95)}px ${FONT}`; g.textAlign = 'center';
+    g.fillText(spaced('BabyPick'), W / 2, H - Math.round(Math.min(W, H) * 0.12));
+  }
+  g.restore();
+}
 /** A caption that rises in (k 0→1) and sinks away (k 1→0). */
 function caption(g, text, y, k, style, size = 40) {
   if (!text || k <= 0) return;
@@ -264,6 +362,7 @@ async function render({ items, title, voice, ac, onProgress, signal, live, style
     move: MOVES[n % MOVES.length], tr: TRANSITIONS[n % TRANSITIONS.length],
     back: style !== 'film' ? softBack(it.video || it.bmp, it.video ? it.video.videoWidth || W : it.bmp.width, it.video ? it.video.videoHeight || H : it.bmp.height) : null,
   }));
+  if (title && segs[0].dur < TITLE_S + 1.4) segs[0].dur = TITLE_S + 1.4;
   let total = segs.reduce((a, s) => a + s.dur, 0) + END_S;
   const voiceStart = 0.5, gap = 0.25;
   const voiceLen = voice.reduce((a, b) => a + b.duration + gap, 0);
@@ -317,30 +416,14 @@ async function render({ items, title, voice, ac, onProgress, signal, live, style
     // the caption of the photo on screen, and only while it is on screen
     if (t < endAt) {
       const next = ix < segs.length - 1 ? starts[ix + 1] : endAt;
-      const inK = ix === 0 && title ? ease((into - 2.4) / 0.45) : ease((into - TR_S * 0.7) / 0.45);
+      const inK = ix === 0 && title ? ease((into - TITLE_S - 0.1) / 0.45) : ease((into - TR_S * 0.7) / 0.45);
       const outK = ease((next - t) / 0.35);
       caption(g, s.caption, capY, Math.min(inK, outK), style, 40);
-      if (ix === 0 && title) {
-        const tk = Math.min(ease(t / 0.5), ease((2.3 - t) / 0.4));
-        if (tk > 0) {
-          g.save(); g.globalAlpha = tk;
-          g.font = `800 62px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-          g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 18; g.fillStyle = '#fff';
-          const lines = wrapText(g, title, W - 140);
-          lines.forEach((l, i) => g.fillText(l, W / 2, H * 0.42 + (i - (lines.length - 1) / 2) * 80 + (1 - tk) * 30));
-          g.restore();
-        }
-      }
+      if (ix === 0 && title) openingTitle(g, title, t);
     } else {
-      // closing card
-      const p = ease((t - endAt) / 0.7);
-      g.fillStyle = style === 'film' ? `rgba(11,11,12,${p})` : `rgba(255,248,241,${p})`; g.fillRect(0, 0, W, H);
-      g.save(); g.globalAlpha = p; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.translate(W / 2, H / 2); g.scale(0.94 + 0.06 * p, 0.94 + 0.06 * p);
-      g.fillStyle = style === 'film' ? '#fff' : '#23302c'; g.font = `800 56px ${FONT}`; g.fillText(title || S.baby.name, 0, -30);
-      g.fillStyle = style === 'film' ? '#bbb' : '#6f7d78'; g.font = `600 28px ${FONT}`; g.fillText(`${kstDate().replaceAll('-', '.')} · BabyPick`, 0, 36);
-      g.restore();
+      closingCard(g, segs[segs.length - 1], title || S.baby.name, t - endAt, style);
     }
+    aiMark(g, style);
   };
 
   frame(0);
@@ -374,6 +457,52 @@ async function render({ items, title, voice, ac, onProgress, signal, live, style
   if (signal.aborted) return null;
   const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
   return { blob: new Blob(chunks, { type }), total };
+}
+
+/** One AI clip with "Prototie AI generated" drawn on it, recorded on the phone (as long as the clip plays). */
+export async function withMark(url, onProgress = () => {}) {
+  const v = await videoEl(url);
+  const keep = [W, H];
+  [W, H] = [v.videoWidth || 720, v.videoHeight || 1280];
+  const c = h('canvas', { width: W, height: H, style: { position: 'fixed', left: '-9999px', top: '0', width: '2px', height: '2px' } });
+  document.body.append(c);
+  const g = c.getContext('2d');
+  const stream = c.captureStream(FPS), vtrack = stream.getVideoTracks()[0];
+  const mime = pickMime();
+  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 4_000_000 });
+  const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise((res) => { rec.onstop = res; });
+  const draw = () => { g.drawImage(v, 0, 0, W, H); aiMark(g, 'full'); vtrack.requestFrame?.(); };
+  try {
+    draw(); rec.start(); v.currentTime = 0; await v.play();
+    let hidden = false;
+    await new Promise((res) => {
+      const step = () => {
+        if (document.hidden) { hidden = true; return res(); }
+        draw(); onProgress(Math.min(1, v.currentTime / (v.duration || 5)));
+        if (v.ended || v.currentTime >= (v.duration || 5) - 0.02) return res();
+        setTimeout(step, 1000 / FPS);
+      };
+      step();
+    });
+    rec.stop(); await done;
+    if (hidden) throw new Error('화면이 꺼지거나 다른 앱으로 넘어가서 멈췄어요. 이 화면을 켜 두세요.');
+    const type = (rec.mimeType || mime || 'video/webm').split(';')[0];
+    return new Blob(chunks, { type });
+  } finally {
+    v.pause(); stream.getTracks().forEach((tr) => tr.stop()); c.remove(); [W, H] = keep;
+  }
+}
+/** The file to save or send for one clip: the service's file as it is if it already carries its mark, else with ours. */
+async function clipFile(j, name) {
+  if (j.provider_mark !== false) return new File([await (await fetch(j.video)).blob()], name, { type: 'video/mp4' });
+  const blob = await withWait('영상에 표시를 넣는 중', () => withMark(j.video), { sub: '영상 길이만큼 걸려요. 이 화면을 켜 두세요.' });
+  const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+  return new File([blob], name.replace(/\.mp4$/, '.' + ext), { type: blob.type });
+}
+function saveFile(file) {
+  const u = URL.createObjectURL(file), a = h('a', { href: u, download: file.name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60_000);
 }
 
 /** How long the recorded file really plays (webm from some recorders reports Infinity until seeked). */
@@ -536,7 +665,7 @@ export async function studio(el, route) {
   function clipThumb(j) {
     if (j.status !== 'done') return h('img', { class: 'studio-thumb', src: j.photo, alt: '' });
     // the whole picture is the button: a tap opens it big (tiny native controls were too hard to hit)
-    return h('button', { type: 'button', class: 'studio-play', 'aria-label': '영상 크게 보기', onclick: () => openViewer(j.video, { title: j.motion_label || 'AI 영상', name: `${b.name}-${j.motion}.mp4`, onShare: st.info?.paid?.helper ? null : () => shareSheet(j, drawJobs) }) },
+    return h('button', { type: 'button', class: 'studio-play', 'aria-label': '영상 크게 보기', onclick: () => openViewer(j.video, { title: j.motion_label || 'AI 영상', onSave: async () => saveFile(await clipFile(j, `${b.name}-${j.motion}.mp4`)), onShare: st.info?.paid?.helper ? null : () => shareSheet(j, drawJobs) }) },
       h('video', { class: 'studio-video small', src: j.video + '#t=0.5', muted: true, playsinline: true, preload: 'metadata' }),
       h('span', { class: 'studio-play-i' }, '▶'), j.secs ? h('span', { class: 'studio-secs' }, `${j.secs}초`) : null);
   }
@@ -552,7 +681,7 @@ export async function studio(el, route) {
         h('b', null, j.motion_label || 'AI 영상', ' ', h('span', { class: 'studio-tier' + (j.label === 'free' ? '' : ' hd') }, j.label === 'free' ? '무료' : '크레딧')),
         h('small', { class: 'muted' }, j.status === 'running' ? '만드는 중이에요 · 보통 1~3분' : j.status === 'failed' ? (j.error || '만들지 못했어요.') : `${ago(j.created_at)} · AI로 만든 영상`),
         h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '6px' } },
-          j.status === 'done' ? h('a', { class: 'btn small', href: j.video, download: `${b.name}-${j.motion}.mp4` }, '저장') : null,
+          j.status === 'done' ? h('button', { class: 'btn small', onclick: busy(async () => saveFile(await clipFile(j, `${b.name}-${j.motion}.mp4`))) }, '저장') : null,
           j.status === 'done' && !st.info?.paid?.helper ? h('button', { class: 'btn small' + (j.share ? ' primary' : ''), onclick: () => shareSheet(j, drawJobs) }, j.share ? '공유 중' : '공유') : null,
           j.status === 'done' ? h('button', { class: 'btn small', onclick: () => joinSheet([j]) }, '자막·목소리 넣기') : null,
           j.status !== 'running' ? h('button', { class: 'btn small ghost', onclick: busy(() => removeJobs([j], j.status === 'done')) }, '삭제') : null)));
