@@ -19,7 +19,7 @@ const FPS = 30;
 const FRAMES = { portrait: [720, 1280], landscape: [1280, 720], square: [960, 960] };
 const SHAPES = [['auto', '사진에 맞춤'], ['portrait', '세로'], ['landscape', '가로'], ['square', '정사각']];
 /** A video big enough to watch: fills the screen, big buttons for 전체화면 / 저장 / 닫기 (back key closes it too). */
-export function openViewer(src, { title = '', name = '' } = {}) {
+export function openViewer(src, { title = '', name = '', onShare = null } = {}) {
   sheet(title, (close) => {
     const v = h('video', { class: 'viewer-video', src, controls: true, playsinline: true, autoplay: true, loop: true });
     const full = async () => {
@@ -35,8 +35,71 @@ export function openViewer(src, { title = '', name = '' } = {}) {
       h('div', { class: 'actions viewer-actions' },
         h('button', { type: 'button', class: 'btn', onclick: full }, '전체화면'),
         name ? h('a', { class: 'btn', href: src, download: name }, '저장') : null,
+        onShare ? h('button', { type: 'button', class: 'btn', onclick: () => { close(); setTimeout(onShare, 60); } }, '공유') : null,
         h('button', { type: 'button', class: 'btn primary', onclick: () => close() }, '닫기')));
   }, { cls: 'sheet-viewer', onClose: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); } });
+}
+
+/** Where a shared link can go. Apps without a web share address (카카오톡, 인스타그램) use the phone's own share. */
+const SNS = [
+  ['카카오톡', null], ['인스타그램', null],
+  ['페이스북', (u) => 'https://www.facebook.com/sharer/sharer.php?u=' + encodeURIComponent(u)],
+  ['X', (u, t) => 'https://twitter.com/intent/tweet?url=' + encodeURIComponent(u) + '&text=' + encodeURIComponent(t)],
+  ['밴드', (u, t) => 'https://band.us/plugin/share?body=' + encodeURIComponent(t + '\n' + u) + '&route=' + encodeURIComponent(location.host)],
+  ['라인', (u) => 'https://social-plugins.line.me/lineit/share?url=' + encodeURIComponent(u)],
+  ['문자', (u, t) => 'sms:?&body=' + encodeURIComponent(t + ' ' + u)],
+];
+async function copyText(u) {
+  try { await navigator.clipboard.writeText(u); return true; } catch { return false; }
+}
+/** 영상 링크 공유: make (or show) the public link of one finished video, copy it, send it to SNS, or stop it. */
+export function shareSheet(job, onChange) {
+  sheet('영상 공유하기', (close) => {
+    const box = h('div', { class: 'share-box' });
+    const draw = () => {
+      if (!job.share) {
+        const ti = h('input', { type: 'text', maxlength: 40, placeholder: '예: 첫 비눗방울 놀이 (비워도 돼요)' });
+        clear(box).append(
+          h('p', { class: 'ink2', style: { marginTop: 0 } }, '링크를 만들면 링크를 받은 누구나 로그인 없이 이 영상을 볼 수 있어요. 카카오톡·인스타그램·페이스북 같은 SNS에도 올릴 수 있어요.'),
+          h('label', { class: 'field' }, h('span', null, '영상 제목'), ti),
+          h('p', { class: 'muted', style: { fontSize: '12.5px' } }, '아이 이름·생일처럼 알리고 싶지 않은 정보는 제목에 적지 않는 걸 권해요. 공유는 언제든 멈출 수 있어요.'),
+          h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
+            const res = await api(`/api/studio/jobs/${job.id}/share`, { body: { title: ti.value.trim() } });
+            job.share = res.url; onChange?.(); draw();
+            if (await copyText(res.url)) toast('링크를 만들고 복사했어요.');
+          }) }, '공유 링크 만들기')));
+        return;
+      }
+      const u = job.share, text = '베이비픽 AI 영상';
+      const native = async (files) => {
+        if (!navigator.share) { if (await copyText(u)) toast('링크를 복사했어요. 앱에 붙여 넣어 주세요.'); return; }
+        try { await navigator.share(files ? { files } : { title: text, url: u }); } catch { /* closed */ }
+      };
+      clear(box).append(
+        h('div', { class: 'share-link' }, h('input', { type: 'text', readOnly: true, value: u, 'aria-label': '공유 링크', onfocus: (e) => e.target.select() }),
+          h('button', { class: 'btn primary', onclick: async () => toast(await copyText(u) ? '링크를 복사했어요.' : '링크를 길게 눌러 복사해 주세요.') }, '복사')),
+        h('div', { class: 'share-grid' }, ...SNS.map(([name, make]) => h('button', { type: 'button', class: 'share-sns', onclick: async () => {
+          if (make) { const to = make(u, text); if (to.startsWith('sms:')) location.href = to; else window.open(to, '_blank', 'noopener'); return; }
+          if (name === '인스타그램') toast('인스타그램은 링크 대신 아래 "영상 파일로 보내기"가 더 잘 돼요.');
+          await native();
+        } }, name)),
+        h('button', { type: 'button', class: 'share-sns', onclick: () => native() }, '더보기')),
+        h('button', { type: 'button', class: 'btn block', style: { marginTop: '12px' }, onclick: busy(async () => {
+          const blob = await (await fetch(job.video)).blob();
+          const file = new File([blob], 'babypick-ai.mp4', { type: blob.type || 'video/mp4' });
+          if (navigator.canShare?.({ files: [file] })) await native([file]);
+          else { const a = h('a', { href: URL.createObjectURL(blob), download: file.name }); a.click(); toast('이 기기는 파일 공유가 안 돼서 저장했어요.'); }
+        }) }, '영상 파일로 보내기 (인스타그램·카카오톡)'),
+        h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '10px 0 0' } }, '링크를 받은 누구나 볼 수 있어요. 영상을 지우거나 공유를 멈추면 링크가 바로 닫혀요.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn danger', onclick: busy(async () => {
+          if (!(await confirmSheet('공유 멈추기', '이 링크로는 더 이상 영상을 볼 수 없게 돼요. 이미 SNS에 올린 글의 영상도 보이지 않아요.', '멈추기', true))) return;
+          await api(`/api/studio/jobs/${job.id}/share`, { method: 'DELETE' });
+          job.share = null; onChange?.(); toast('공유를 멈췄어요.'); close();
+        }) }, '공유 멈추기')));
+    };
+    draw();
+    return box;
+  });
 }
 
 /** The frame for these pictures: the shape most of them have (a photo within 15% of square counts as square). */
@@ -473,7 +536,7 @@ export async function studio(el, route) {
   function clipThumb(j) {
     if (j.status !== 'done') return h('img', { class: 'studio-thumb', src: j.photo, alt: '' });
     // the whole picture is the button: a tap opens it big (tiny native controls were too hard to hit)
-    return h('button', { type: 'button', class: 'studio-play', 'aria-label': '영상 크게 보기', onclick: () => openViewer(j.video, { title: j.motion_label || 'AI 영상', name: `${b.name}-${j.motion}.mp4` }) },
+    return h('button', { type: 'button', class: 'studio-play', 'aria-label': '영상 크게 보기', onclick: () => openViewer(j.video, { title: j.motion_label || 'AI 영상', name: `${b.name}-${j.motion}.mp4`, onShare: st.info?.paid?.helper ? null : () => shareSheet(j, drawJobs) }) },
       h('video', { class: 'studio-video small', src: j.video + '#t=0.5', muted: true, playsinline: true, preload: 'metadata' }),
       h('span', { class: 'studio-play-i' }, '▶'), j.secs ? h('span', { class: 'studio-secs' }, `${j.secs}초`) : null);
   }
@@ -490,6 +553,7 @@ export async function studio(el, route) {
         h('small', { class: 'muted' }, j.status === 'running' ? '만드는 중이에요 · 보통 1~3분' : j.status === 'failed' ? (j.error || '만들지 못했어요.') : `${ago(j.created_at)} · AI로 만든 영상`),
         h('div', { class: 'row wrap', style: { gap: '6px', marginTop: '6px' } },
           j.status === 'done' ? h('a', { class: 'btn small', href: j.video, download: `${b.name}-${j.motion}.mp4` }, '저장') : null,
+          j.status === 'done' && !st.info?.paid?.helper ? h('button', { class: 'btn small' + (j.share ? ' primary' : ''), onclick: () => shareSheet(j, drawJobs) }, j.share ? '공유 중' : '공유') : null,
           j.status === 'done' ? h('button', { class: 'btn small', onclick: () => joinSheet([j]) }, '자막·목소리 넣기') : null,
           j.status !== 'running' ? h('button', { class: 'btn small ghost', onclick: busy(() => removeJobs([j], j.status === 'done')) }, '삭제') : null)));
   }

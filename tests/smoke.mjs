@@ -295,7 +295,28 @@ console.log('studio');
     r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: failed 8 s video gives 240 back', job?.status === 'failed' && r.j.paid.balance === 350, [job?.status, r.j.paid.balance]);
     r = await api('GET', '/api/credits', undefined, A); check('credits: ledger names the length', r.j.ledger.some((x) => x.kind === 'refund' && x.delta === 240) && r.j.ledger.some((x) => x.delta === -240 && x.memo?.includes('8초')), r.j.ledger.slice(0, 3));
     r = await api('GET', '/api/credits', undefined, A); check('credits: ledger shows charge, use and refund', ['charge', 'use', 'refund'].every((k) => r.j.ledger.some((x) => x.kind === k)) && r.j.ledger[0].balance_after === 350, r.j.ledger);
+    // 영상 링크 공유
+    r = await api('POST', '/api/studio/jobs/' + J + '/share', { title: '<b>첫</b> 영상' }, H); check('share: helper cannot share', r.s === 403, r.j);
+    r = await api('POST', '/api/studio/jobs/' + J + '/share', {}, C); check('share: other family cannot share', r.s >= 400 && r.s < 500, r.j);
+    r = await api('POST', '/api/studio/jobs/' + F + '/share', {}, A); check('share: failed video cannot be shared', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/jobs/' + J + '/share', { title: '<b>첫</b> 영상' }, A); const SURL = r.j.url || '';
+    check('share: link made', r.s === 200 && /\/v\/[A-Za-z0-9_-]{16}$/.test(SURL), r.j);
+    const SP = '/v/' + SURL.split('/v/')[1];
+    r = await api('POST', '/api/studio/jobs/' + J + '/share', {}, A); check('share: same link while shared', r.j.url === SURL, r.j);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, B); check('share: list shows the link', r.j.jobs.find((x) => x.id === J)?.share === SURL, r.j.jobs[0]);
+    let sp = await fetch(BASE + SP); let st = await sp.text();
+    check('share: public page with preview, escaped title, footer', sp.status === 200 && st.includes('og:video') && st.includes('&lt;b&gt;첫') && !st.includes('<b>첫') && st.includes('589-86-03334') && sp.headers.get('x-robots-tag') === 'noindex', sp.status);
+    sp = await fetch(BASE + SP + '/video.mp4', { headers: { range: 'bytes=0-1' } }); check('share: video plays (range)', sp.status === 206 && (await sp.arrayBuffer()).byteLength === 2, sp.status);
+    sp = await fetch(BASE + SP + '/poster'); check('share: poster', sp.status === 200 && /image\//.test(sp.headers.get('content-type') || ''), sp.status);
+    sp = await fetch(BASE + '/v/AAAAAAAAAAAAAAAA'); check('share: unknown link is a gentle 404', sp.status === 404 && (await sp.text()).includes('공유가 끝난'), sp.status);
+    sp = await fetch(BASE + '/v/AAAAAAAAAAAAAAAA/video.mp4'); check('share: unknown video 404', sp.status === 404, sp.status);
+    r = await api('DELETE', '/api/studio/jobs/' + J + '/share', undefined, A); check('share: stop', r.s === 200, r.j);
+    sp = await fetch(BASE + SP); check('share: stopped link closes', sp.status === 404, sp.status);
+    sp = await fetch(BASE + SP + '/video.mp4'); check('share: stopped video closes', sp.status === 404, sp.status);
+    r = await api('POST', '/api/studio/jobs/' + J + '/share', {}, A); const SP2 = '/v/' + (r.j.url || '').split('/v/')[1];
+    check('share: new link after stopping is different', r.s === 200 && r.j.url !== SURL, r.j);
     r = await api('DELETE', '/api/studio/jobs/' + J, undefined, A); check('studio: delete', r.s === 200, r.j);
+    sp = await fetch(BASE + SP2); check('share: deleting the video closes the link', sp.status === 404, sp.status);
     // 무료 영상: cheapest model, no credits, once a day per family; a failed one does not use up the day
     r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('free video: info', r.j.free?.enabled === true && r.j.free.left === 1 && r.j.free.per_day === 1, r.j.free);
     r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', tier: 'free' }, A); check('free video: consent required', r.s === 400, r.j);

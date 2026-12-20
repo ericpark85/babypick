@@ -55,6 +55,16 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             return Ok(r);
         }
         let p = url.path();
+        // 영상 링크 공유: a public page per shared video
+        if let Some(rest) = p.strip_prefix("/v/") {
+            let (tk, part) = rest.split_once('/').unwrap_or((rest, ""));
+            let rg = req.headers().get("range").ok().flatten();
+            let res = match studio::share_public(&cx, tk, part, rg).await {
+                Ok(r) => r,
+                Err(e) => err_response(e)?,
+            };
+            return secure(res);
+        }
         if !(p.starts_with("/api/") || p.starts_with("/sso/") || p == "/.well-known/assetlinks.json") {
             return cx.env.assets("ASSETS")?.fetch_request(req).await;
         }
@@ -308,6 +318,8 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Post, ["api", "studio", "images"]) => studio::create_image(cx, u, body(&mut req).await?).await,
         (Method::Get, ["api", "studio", "jobs", id]) => studio::job(cx, u, id).await,
         (Method::Delete, ["api", "studio", "jobs", id]) => studio::delete(cx, u, id).await,
+        (Method::Post, ["api", "studio", "jobs", id, "share"]) => studio::share(cx, u, id, body(&mut req).await?, false).await,
+        (Method::Delete, ["api", "studio", "jobs", id, "share"]) => studio::share(cx, u, id, json!({}), true).await,
         (Method::Get, ["api", "reminders"]) => remind::get(cx, u, q).await,
         (Method::Post, ["api", "reminders"]) => remind::create(cx, u, body(&mut req).await?).await,
         (Method::Post, ["api", "reminders", "auto"]) => remind::auto(cx, u, body(&mut req).await?).await,

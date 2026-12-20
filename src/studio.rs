@@ -100,6 +100,7 @@ fn out(cx: &Cx, r: &Value) -> Value {
         "image": if done && kind_of(r) == "image" { Value::String(video_url(cx, &id)) } else { Value::Null },
         "kind": kind_of(r), "label": r.get("label"), "prompt": r.get("prompt"), "secs": i(r, "secs").max(if kind_of(r) == "video" { 5 } else { 0 }),
         "mime": r.get("mime"), "size": r.get("size"),
+        "share": r.get("share_token").and_then(|x| x.as_str()).map(|tk| share_url(cx, tk)),
     })
 }
 
@@ -114,7 +115,7 @@ pub async fn get(cx: &Cx, u: &User, q: Value) -> R<Response> {
     for r in db::all(&cx.db, "SELECT id FROM studio_jobs WHERE baby_id = ?1 AND kind = 'image' AND status = 'running' AND created_at < ?2", a![s(&bb, "id"), now() - 3 * MIN]).await? {
         fail_job(cx, &s(&r, "id"), "이미지를 만들지 못했어요. 크레딧은 돌려드렸어요.").await?;
     }
-    let rows = db::all(&cx.db, "SELECT * FROM studio_jobs WHERE baby_id = ?1 ORDER BY created_at DESC LIMIT 80", a![s(&bb, "id")]).await?;
+    let rows = db::all(&cx.db, "SELECT j.*, (SELECT token FROM studio_shares sh WHERE sh.job_id = j.id) AS share_token FROM studio_jobs j WHERE j.baby_id = ?1 ORDER BY j.created_at DESC LIMIT 80", a![s(&bb, "id")]).await?;
     ok(json!({
         "down": auth_down(cx).await,
         "paid": { "enabled": key(cx).is_some(), "balance": credits::balance(cx, &fid).await?, "cost": credits::cost("studio_video"), "lengths": LENGTHS.iter().map(|l| json!({ "secs": l.0, "cost": credits::cost(l.1) })).collect::<Vec<_>>(), "image_cost": credits::cost("studio_image"), "helper": u.is_helper(), "pay": credits::pay_on(cx) },
@@ -361,7 +362,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
 }
 
 async fn mine(cx: &Cx, u: &User, id: &str) -> R<Value> {
-    db::one(&cx.db, "SELECT * FROM studio_jobs WHERE id = ?1 AND family_id = ?2", a![id, u.family()?.to_string()]).await?.ok_or_else(not_found)
+    db::one(&cx.db, "SELECT j.*, (SELECT token FROM studio_shares sh WHERE sh.job_id = j.id) AS share_token FROM studio_jobs j WHERE j.id = ?1 AND j.family_id = ?2", a![id, u.family()?.to_string()]).await?.ok_or_else(not_found)
 }
 
 async fn fail_job(cx: &Cx, id: &str, msg: &str) -> R<()> {
@@ -673,6 +674,7 @@ pub async fn delete(cx: &Cx, u: &User, id: &str) -> R<Response> {
         return Err(forbidden("도우미는 이 영상을 지울 수 없어요."));
     }
     db::run(&cx.db, "DELETE FROM studio_chunks WHERE job_id = ?1", a![id]).await?;
+    db::run(&cx.db, "DELETE FROM studio_shares WHERE job_id = ?1", a![id]).await?;
     db::run(&cx.db, "DELETE FROM studio_jobs WHERE id = ?1", a![id]).await?;
     ok(json!({ "ok": true }))
 }
@@ -704,6 +706,11 @@ pub async fn serve(cx: &Cx, id: &str, q: &Value, range_h: Option<String>) -> R<R
     if exp < now() || want.get(..22) != Some(s(q, "s").as_str()) {
         return Err(forbidden("링크가 만료되었어요. 화면을 새로고침해 주세요."));
     }
+    stream(cx, id, range_h, "private, max-age=3600").await
+}
+
+/// The stored video (decrypted), whole or the asked range.
+async fn stream(cx: &Cx, id: &str, range_h: Option<String>, cache: &str) -> R<Response> {
     let j = db::one(&cx.db, "SELECT mime FROM studio_jobs WHERE id = ?1 AND status = 'done'", a![id]).await?.ok_or_else(not_found)?;
     let rows = db::all(&cx.db, "SELECT data FROM studio_chunks WHERE job_id = ?1 ORDER BY idx", a![id]).await?;
     let mut bytes = Vec::new();
@@ -722,14 +729,130 @@ pub async fn serve(cx: &Cx, id: &str, q: &Value, range_h: Option<String>) -> R<R
     let h = res.headers_mut();
     h.set("content-type", &s(&j, "mime"))?;
     h.set("accept-ranges", "bytes")?;
-    h.set("cache-control", "private, max-age=3600")?;
+    h.set("cache-control", cache)?;
     h.set("x-content-type-options", "nosniff")?;
     Ok(res)
+}
+
+// ---- 영상 링크 공유 ---------------------------------------------------------------------------------------
+// A parent opens one finished AI video to anyone with the link: /v/<token> is a small public page (with the
+// preview SNS apps read), /v/<token>/video.mp4 and /v/<token>/poster are its video and first picture. The
+// token is random (no ids, no baby's name in it); stopping the share or deleting the video ends the link.
+
+pub fn share_url(cx: &Cx, tk: &str) -> String {
+    format!("{}/v/{tk}", cx.site())
+}
+
+/// POST /api/studio/jobs/:id/share {title?} -> the link (the same one while it is shared); DELETE stops it.
+pub async fn share(cx: &Cx, u: &User, id: &str, body: Value, stop: bool) -> R<Response> {
+    u.no_helper()?;
+    let j = mine(cx, u, id).await?;
+    if stop {
+        db::run(&cx.db, "DELETE FROM studio_shares WHERE job_id = ?1", a![id]).await?;
+        db::audit(&cx.db, &u.id, "studio.share_stop", id, "").await?;
+        return ok(json!({ "ok": true }));
+    }
+    if s(&j, "status") != "done" || kind_of(&j) != "video" {
+        return Err(bad("다 만들어진 영상만 공유할 수 있어요."));
+    }
+    let title = clip(s(&body, "title").trim(), 40);
+    if let Some(old) = db::one(&cx.db, "SELECT token FROM studio_shares WHERE job_id = ?1", a![id]).await? {
+        let tk = s(&old, "token");
+        if body.get("title").is_some() {
+            db::run(&cx.db, "UPDATE studio_shares SET title = ?1 WHERE token = ?2", a![title, tk.clone()]).await?;
+        }
+        return ok(json!({ "url": share_url(cx, &tk), "title": title }));
+    }
+    let tk = token(12);
+    db::run(&cx.db, "INSERT INTO studio_shares (token, job_id, family_id, created_by, title, created_at) VALUES (?1,?2,?3,?4,?5,?6)", a![tk.clone(), id, u.family()?.to_string(), u.id.clone(), title.clone(), now()]).await?;
+    db::audit(&cx.db, &u.id, "studio.share", id, "").await?;
+    ok(json!({ "url": share_url(cx, &tk), "title": title }))
+}
+
+async fn shared(cx: &Cx, tk: &str) -> R<Option<Value>> {
+    if tk.len() < 10 || tk.len() > 40 || !tk.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Ok(None);
+    }
+    db::one(&cx.db, "SELECT sh.token, sh.title, sh.job_id, j.photo_id, j.secs, j.size FROM studio_shares sh JOIN studio_jobs j ON j.id = sh.job_id WHERE sh.token = ?1 AND j.status = 'done'", a![tk]).await
+}
+
+/// GET /v/<token>[/video.mp4|/poster]
+pub async fn share_public(cx: &Cx, tk: &str, part: &str, range_h: Option<String>) -> R<Response> {
+    if !db::rate_ok(&cx.db, &format!("vshare:{}", cx.ip), 900, HOUR).await? {
+        return Err(too_many());
+    }
+    let sh = shared(cx, tk).await?;
+    match (part, sh) {
+        ("video.mp4", Some(sh)) => stream(cx, &s(&sh, "job_id"), range_h, "public, max-age=600").await,
+        ("poster", Some(sh)) => {
+            let m = db::one(&cx.db, "SELECT mime, data FROM media WHERE id = ?1", a![s(&sh, "photo_id")]).await?.ok_or_else(not_found)?;
+            let bytes = crypto::decrypt(&cx.enc_key(), &unb64(&s(&m, "data"))?).await?;
+            let mut r = Response::from_bytes(bytes)?;
+            r.headers_mut().set("content-type", &s(&m, "mime"))?;
+            r.headers_mut().set("cache-control", "public, max-age=600")?;
+            Ok(r)
+        }
+        ("", Some(sh)) => {
+            db::run(&cx.db, "UPDATE studio_shares SET views = views + 1 WHERE token = ?1", a![tk]).await?;
+            html(share_page(&cx.site(), tk, &s(&sh, "title")), 200)
+        }
+        ("", None) => html(share_gone(&cx.site()), 404),
+        _ => Err(not_found()),
+    }
+}
+
+fn html(body: String, status: u16) -> R<Response> {
+    let mut r = Response::from_html(body)?.with_status(status);
+    r.headers_mut().set("cache-control", "no-store")?;
+    r.headers_mut().set("x-robots-tag", "noindex")?;
+    Ok(r)
+}
+
+const SHARE_FOOT: &str = r#"<footer><div class="links"><a href="/terms/">서비스 이용약관</a><a href="/privacy/"><b>개인정보처리방침</b></a><a href="https://www.ftc.go.kr/bizCommPop.do?wrkr_no=5898603334" target="_blank" rel="noopener">사업자정보확인</a></div>
+(주)프로토타이 · 대표이사 박승현 · 사업자등록번호 589-86-03334 · 통신판매업신고 제2025-서울강남-03320호<br>
+서울시 강남구 논현로79길 48-1, 작심오피스빌딩 3층 · prototie@prototie.net · 070-8028-2660</footer>"#;
+
+const SHARE_CSS: &str = "*{box-sizing:border-box}body{margin:0;background:#f3fbf8;color:#17322b;font:16px/1.55 Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;-webkit-text-size-adjust:100%}main{max-width:560px;margin:0 auto;padding:16px 16px 8px}.brand{display:flex;align-items:center;gap:8px;font-weight:800;color:#1f7a63;text-decoration:none;margin:4px 0 14px}.brand img{width:28px;height:28px;border-radius:8px}h1{font-size:21px;margin:0 0 4px;letter-spacing:-.02em}.sub{color:#5b7069;font-size:13px;margin:0 0 12px}video{display:block;width:100%;max-height:72vh;background:#000;border-radius:16px}.row{display:flex;gap:8px;margin-top:12px}.btn{flex:1;min-height:52px;border-radius:999px;border:1.5px solid #cfe6dd;background:#fff;color:#17322b;font:700 15px/1 inherit;font-family:inherit;display:flex;align-items:center;justify-content:center;text-decoration:none;cursor:pointer}.btn.p{background:#7fd8bb;border-color:#7fd8bb;color:#0f3a2e}.cta{margin-top:22px;padding:16px;border-radius:18px;background:#fff;border:1px solid #e1efe9}.cta b{display:block;margin-bottom:4px}.cta p{margin:0 0 12px;color:#5b7069;font-size:14px}.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17322b;color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s}.toast.on{opacity:1}footer{max-width:560px;margin:24px auto 0;padding:16px;color:#7a8c86;font-size:11.5px;line-height:1.7;border-top:1px solid #e1efe9}footer .links{display:flex;gap:12px;margin-bottom:6px}footer a{color:#5b7069}";
+
+fn share_page(site: &str, tk: &str, title: &str) -> String {
+    let t = if title.is_empty() { "우리 아이 AI 영상".to_string() } else { crate::report::html_esc(title) };
+    let url = format!("{site}/v/{tk}");
+    format!(r#"<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{t} · 베이비픽</title><meta name="robots" content="noindex"><meta name="description" content="베이비픽 AI 스튜디오로 만든 영상이에요.">
+<meta property="og:type" content="video.other"><meta property="og:site_name" content="베이비픽"><meta property="og:title" content="{t}">
+<meta property="og:description" content="베이비픽 AI 스튜디오로 만든 영상이에요. 눌러서 보세요."><meta property="og:url" content="{url}">
+<meta property="og:image" content="{url}/poster"><meta property="og:video" content="{url}/video.mp4"><meta property="og:video:secure_url" content="{url}/video.mp4"><meta property="og:video:type" content="video/mp4">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{t}"><meta name="twitter:image" content="{url}/poster">
+<link rel="icon" href="/icon.svg"><style>{SHARE_CSS}</style></head><body><main>
+<a class="brand" href="/"><img src="/icon-192.png" alt="">베이비픽</a>
+<h1>{t}</h1><p class="sub">베이비픽 AI 스튜디오로 만든 영상 · AI로 만든 영상이에요</p>
+<video src="/v/{tk}/video.mp4" poster="/v/{tk}/poster" controls playsinline preload="metadata"></video>
+<div class="row"><button class="btn" id="copy" type="button">링크 복사</button><button class="btn p" id="share" type="button">공유하기</button></div>
+<div class="cta"><b>우리 아이 사진으로도 만들어 보세요</b><p>베이비픽은 수유·잠·기저귀 기록과 AI 베이비시터, 사진으로 만드는 AI 영상까지 한 곳에서 챙기는 육아 앱이에요.</p><a class="btn p" href="/">베이비픽 시작하기</a></div>
+</main>{SHARE_FOOT}<div class="toast" id="toast"></div>
+<script>
+var u=location.origin+location.pathname,tt=document.title,toast=function(m){{var e=document.getElementById('toast');e.textContent=m;e.classList.add('on');setTimeout(function(){{e.classList.remove('on')}},1800)}};
+document.getElementById('copy').onclick=function(){{(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){{toast('링크를 복사했어요')}},function(){{prompt('링크를 복사해 주세요',u)}})}};
+var sb=document.getElementById('share');if(!navigator.share)sb.style.display='none';sb.onclick=function(){{navigator.share({{title:tt,url:u}}).catch(function(){{}})}};
+</script></body></html>"#)
+}
+
+fn share_gone(site: &str) -> String {
+    format!(r#"<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>공유가 끝난 영상 · 베이비픽</title><meta name="robots" content="noindex"><style>{SHARE_CSS}</style></head><body><main>
+<a class="brand" href="{site}/"><img src="/icon-192.png" alt="">베이비픽</a><h1>공유가 끝난 영상이에요</h1><p class="sub">영상을 올린 분이 공유를 멈췄거나 영상을 지웠어요.</p>
+<div class="cta"><b>우리 아이 사진으로도 만들어 보세요</b><p>베이비픽 AI 스튜디오에서 사진 한 장으로 영상을 만들 수 있어요.</p><a class="btn p" href="/">베이비픽 시작하기</a></div></main>{SHARE_FOOT}</body></html>"#)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn share_page_is_safe() {
+        let p = share_page("https://babypick.net", "abcDEF123456", "<b>하늘</b>");
+        assert!(p.contains("&lt;b&gt;하늘&lt;/b&gt;") && !p.contains("<b>하늘</b>"));
+        assert!(p.contains("og:video") && p.contains("https://babypick.net/v/abcDEF123456/poster"));
+        assert!(p.contains("589-86-03334") && share_gone("https://babypick.net").contains("589-86-03334"));
+    }
     #[test]
     fn ranges() {
         assert_eq!(range(Some("bytes=0-1"), 10), Some((0, 1)));

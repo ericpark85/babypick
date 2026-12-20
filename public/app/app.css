@@ -1022,3 +1022,10 @@ button.studio-ref.add { border: 2px dashed var(--line, #dfe8e4); background: tra
 .viewer-video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; border-radius: 10px; }
 .sheet.sheet-viewer .actions.viewer-actions { position: static; margin: 12px 0 0; padding: 0; background: none; }
 .sheet-viewer .viewer-actions .btn { min-height: 56px; }
+/* 영상 링크 공유 */
+.share-link { display: flex; gap: 8px; }
+.share-link input { flex: 1; min-width: 0; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--milk); color: var(--ink); font: 500 13.5px var(--font); }
+.share-link .btn { flex: none; min-height: 48px; padding: 0 18px; }
+.share-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+.share-sns { min-height: 52px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--ink); font: 700 13.5px var(--font); cursor: pointer; padding: 0 4px; }
+.share-sns:active { background: var(--brand-soft); }
