@@ -608,41 +608,13 @@ function mlBody(k, close, reload, pre) {
     if (pre) { const p0 = pre; pre = null; setTimeout(() => show(p0)); }
     return box;
   };
-  const voiceIn = () => {
-    const box = h('div');
-    const idle = (msg) => clear(box).append(h('button', { type: 'button', class: 'in-big mic', onclick: startRec }, icon('mic'), h('b', null, '눌러서 말하기'),
-      h('small', null, msg || (pump ? '예: "유축 150 했어"' : '예: "분유 120 먹었어", "모유 90, 30분 전"'))));
-    let rec = null;
-    async function startRec() {
-      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('이 브라우저는 음성 녹음을 지원하지 않아요. 직접 입력을 써 주세요.', true);
-      let stream;
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('마이크 권한을 허용해 주세요.', true); }
-      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
-      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-      const chunks = [], t0 = Date.now();
-      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-      rec.onstop = async () => {
-        stream.getTracks().forEach((x) => x.stop()); clearTimeout(timer);
-        if (!box.isConnected) return;
-        if (Date.now() - t0 < 700) return idle('조금 더 길게 말해 주세요.');
-        clear(box).append(h('div', { class: 'in-big busy' }, h('span', { class: 'spin' }), h('b', null, '알아듣는 중이에요')));
-        try {
-          const up = await uploadAudio(new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] }));
-          const r = await api('/api/voice/stt', { body: { audio_id: up.id } });
-          const p = parseFeedSpeech(r.text);
-          if (!p.ml) return idle(`"${r.text}" 에서 양을 찾지 못했어요. 숫자와 함께 다시 말해 주세요.`);
-          v.ml = Math.min(400, p.ml); if (!pump && p.kind) v.k = p.kind; v.at = Date.now() - (p.agoMin || 0) * 60000;
-          v.read = { ml: v.ml, k: v.k }; v.extra = { source: 'VOICE' };
-          clear(box).append(confirmCard(`"${r.text}"`, null));
-        } catch (e) { fail(e); idle(); }
-      };
-      rec.start();
-      const timer = setTimeout(() => rec.state === 'recording' && rec.stop(), 15000);
-      clear(box).append(h('button', { type: 'button', class: 'in-big mic rec', onclick: () => rec.state === 'recording' && rec.stop() }, icon('stop'), h('b', null, '듣고 있어요'), h('small', null, '다 말했으면 한 번 더 눌러 주세요')));
-    }
-    idle();
-    return box;
-  };
+  const voiceIn = () => voicePad(pump ? '예: "유축 150 했어"' : '예: "분유 120 먹었어", "모유 90, 30분 전"', (text, again) => {
+    const p = parseFeedSpeech(text);
+    if (!p.ml) return again(`"${text}" 에서 양을 찾지 못했어요. 숫자와 함께 다시 말해 주세요.`);
+    v.ml = Math.min(400, p.ml); if (!pump && p.kind) v.k = p.kind; v.at = Date.now() - (p.agoMin || 0) * 60000;
+    v.read = { ml: v.ml, k: v.k }; v.extra = { source: 'VOICE' };
+    return confirmCard(`"${text}"`, null);
+  });
   setMode(st.mode);
   return h('div', { style: { marginTop: '12px' } }, tabs, h('div', { class: 'in-body' }, body));
 }
@@ -670,22 +642,116 @@ export function parseFeedSpeech(text) {
   return out;
 }
 
-// 모유: start a side and go — the timer keeps running on the 오늘 screen
+// 음성 입력 pad shared by the record sheets: tap, speak, tap again; the words go to onText(text, again), which returns
+// what to show next (or calls again(msg) to ask once more).
+function voicePad(hint, onText) {
+  const box = h('div');
+  let rec = null;
+  const idle = (msg) => clear(box).append(h('button', { type: 'button', class: 'in-big mic', onclick: startRec }, icon('mic'), h('b', null, '눌러서 말하기'), h('small', null, msg || hint)));
+  async function startRec() {
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('이 브라우저는 음성 녹음을 지원하지 않아요. 직접 입력을 써 주세요.', true);
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('마이크 권한을 허용해 주세요.', true); }
+    const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+    rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = [], t0 = Date.now();
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach((x) => x.stop()); clearTimeout(timer);
+      if (!box.isConnected) return;
+      if (Date.now() - t0 < 700) return idle('조금 더 길게 말해 주세요.');
+      clear(box).append(h('div', { class: 'in-big busy' }, h('span', { class: 'spin' }), h('b', null, '알아듣는 중이에요')));
+      try {
+        const up = await uploadAudio(new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] }));
+        const r = await api('/api/voice/stt', { body: { audio_id: up.id } });
+        const next = onText(r.text, idle);
+        if (next) clear(box).append(next);
+      } catch (e) { fail(e); idle(); }
+    };
+    rec.start();
+    const timer = setTimeout(() => rec.state === 'recording' && rec.stop(), 15000);
+    clear(box).append(h('button', { type: 'button', class: 'in-big mic rec', onclick: () => rec.state === 'recording' && rec.stop() }, icon('stop'), h('b', null, '듣고 있어요'), h('small', null, '다 말했으면 한 번 더 눌러 주세요')));
+  }
+  idle();
+  return box;
+}
+
+// 모유: the same three ways in. 직접 입력 is the side timer (and "이미 먹였어요" minutes); 사진 reads a 조리원·병원
+// 수유 기록지 or a memo; 음성 takes "왼쪽 10분 오른쪽 5분", "모유 15분 30분 전".
 function breastBody(close, reload, redraw) {
+  const st = { mode: lastValue('BREASTIN', 'm', 'direct'), pre: null };
+  const tabs = h('div', { class: 'in-modes', role: 'tablist' });
+  const body = h('div');
+  const setMode = (m) => {
+    st.mode = m; remember('BREASTIN', { m });
+    clear(tabs).append(...IN_MODES.map(([key, l]) => h('button', { type: 'button', role: 'tab', class: key === m ? 'on' : '', 'aria-selected': String(key === m), onclick: () => setMode(key) },
+      icon(key === 'direct' ? 'note' : key === 'photo' ? 'cam' : 'mic'), h('span', null, l))));
+    clear(body).append(m === 'direct' ? breastDirect(close, reload, redraw, st.pre) : m === 'photo' ? photo() : voiceIn());
+    st.pre = null;
+  };
+  const photo = () => {
+    const box = h('div');
+    const pick = (label) => h('button', { type: 'button', class: 'in-big', onclick: busy(async () => {
+      const r = await readPhoto('sheet');
+      if (!r) return;
+      if (r.items?.length) { close(); return paperLogSheet(r, reload); }
+      clear(box).append(h('div', { class: 'scan-note warn' }, r.image_url ? h('img', { src: r.image_url, alt: '' }) : null, h('div', null, h('b', null, '수유 기록을 찾지 못했어요'), h('small', null, r.tip || '시간과 분이 적힌 기록지를 밝게 찍어 주세요.'))), pick('다시 찍기'));
+    }) }, icon('cam'), h('b', null, label), h('small', null, '조리원·병원 수유 기록지나 메모를 찍으면 시간과 분을 읽어 드려요'));
+    clear(box).append(pick('기록지·메모 사진 찍기'));
+    return box;
+  };
+  const voiceIn = () => voicePad('예: "왼쪽 10분 오른쪽 5분", "모유 15분 30분 전"', (text, again) => {
+    const p = parseBreastSpeech(text);
+    if (!p.l && !p.r && !p.total) return again(`"${text}" 에서 수유 시간을 찾지 못했어요. "왼쪽 10분"처럼 다시 말해 주세요.`);
+    const at = Date.now() - (p.agoMin || 0) * 60000;
+    const total = p.total || (p.l || 0) + (p.r || 0);
+    const sides = p.total ? '양쪽 합쳐서' : [p.l ? `왼쪽 ${p.l}분` : null, p.r ? `오른쪽 ${p.r}분` : null].filter(Boolean).join(' · ');
+    return h('div', { class: 'in-result' },
+      h('small', null, `"${text}"`),
+      h('b', { class: 'num' }, `${total}분`),
+      h('span', null, [sides, at < Date.now() - 90000 ? hm(at) : '지금'].join(' · ')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(async () => {
+        if (!p.total) remember('BREAST', { l: p.l || 0, r: p.r || 0 });
+        await submitLog(close, reload, 'FEEDING', p.total ? { kind: 'breast', minutes: p.total } : { kind: 'breast', left_min: p.l || null, right_min: p.r || null }, at, { source: 'VOICE' });
+      }) }, `${total}분 모유 수유 기록하기`)),
+      h('button', { type: 'button', class: 'linkbtn', onclick: () => { st.pre = { l: p.l || (p.total || 0), r: p.r || 0, at }; setMode('direct'); } }, '시간 고치기'));
+  });
+  setMode(st.mode);
+  return h('div', { style: { marginTop: '12px' } }, tabs, h('div', { class: 'in-body' }, body));
+}
+
+// "왼쪽 10분 오른쪽 오분", "모유 15분 30분 전" -> { l, r, total, agoMin }
+export function parseBreastSpeech(text) {
+  let s = String(text || '').replace(/,/g, ' ');
+  const out = {};
+  const num = (w) => (/\d/.test(w) ? +w : korNum(w));
+  const ago = s.match(/(\d+|[한두세일이삼사오육칠팔구십]+)\s*(분|시간)\s*(전|쯤 전)/);
+  if (ago) { const n = num(ago[1]); out.agoMin = ago[2] === '시간' ? n * 60 : n; s = s.replace(ago[0], ' '); }
+  const side = (re) => { const m = s.match(re); if (!m) return 0; s = s.replace(m[0], ' '); return num(m[1]); };
+  out.l = side(/(?:왼쪽|왼편|왼|좌측?)\D{0,6}?(\d+|[일이삼사오육칠팔구십]+)\s*분/);
+  out.r = side(/(?:오른쪽|오른편|오른|우측?)\D{0,6}?(\d+|[일이삼사오육칠팔구십]+)\s*분/);
+  if (!out.l && !out.r) { const m = s.match(/(\d+|[일이삼사오육칠팔구십]+)\s*분/); if (m) out.total = num(m[1]); }
+  for (const k of ['l', 'r', 'total']) if (out[k] && (out[k] < 1 || out[k] > 120)) out[k] = 0;
+  return out;
+}
+
+// 직접 입력 for 모유: start a side and go — the timer keeps running on the 오늘 screen
+function breastDirect(close, reload, redraw, pre) {
   const start = (s) => () => { btStart(s); close(); toast(`${s === 'L' ? '왼쪽' : '오른쪽'}부터 시작했어요. 다 먹으면 ‘다 먹었어요’를 눌러 주세요.`); redraw(); };
   const manual = h('div');
   const showManual = () => {
-    const L = amountPicker(lastValue('BREAST', 'l', 10), 1, [5, 10, 15], '분', 60, { label: '왼쪽' });
-    const R = amountPicker(lastValue('BREAST', 'r', 10), 1, [5, 10, 15], '분', 60, { label: '오른쪽' });
-    const tp = timePicker();
+    const L = amountPicker(pre ? pre.l : lastValue('BREAST', 'l', 10), 1, [5, 10, 15], '분', 60, { label: '왼쪽' });
+    const R = amountPicker(pre ? pre.r : lastValue('BREAST', 'r', 10), 1, [5, 10, 15], '분', 60, { label: '오른쪽' });
+    const tp = timePicker(pre?.at);
     clear(manual).append(h('div', { class: 'grid2' }, h('div', null, h('b', null, '왼쪽'), L.el), h('div', null, h('b', null, '오른쪽'), R.el)), tp.el,
       cta('모유 수유 기록하기', async () => {
         if (!L.v && !R.v) throw new Error('수유 시간을 골라 주세요.');
         remember('BREAST', { l: L.v, r: R.v });
-        await submitLog(close, reload, 'FEEDING', { kind: 'breast', left_min: L.v || null, right_min: R.v || null }, tp.at);
+        await submitLog(close, reload, 'FEEDING', { kind: 'breast', left_min: L.v || null, right_min: R.v || null }, tp.at, pre ? { source: 'VOICE' } : {});
       }).el);
   };
-  return h('div', { style: { marginTop: '14px' } },
+  if (pre) setTimeout(showManual);
+  return h('div', null,
     h('p', { class: 'ink2 center', style: { margin: '0 0 10px' } }, '먹이기 시작할 때 누르면 시간을 대신 재 드려요.'),
     h('div', { class: 'choice' },
       h('button', { type: 'button', onclick: start('L') }, catIcon(['feed', 'breast']), '왼쪽부터'),

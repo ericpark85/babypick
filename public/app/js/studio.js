@@ -494,14 +494,14 @@ export async function studio(el, route) {
     const free = st.vtab === 'free';
     const head = free
       ? h('p', { class: 'studio-lead' }, `${b.name} 사진 한 장이 방긋 웃거나 손을 꼼지락거리는 5초 영상이 돼요. 하루 ${fr.per_day}번은 무료예요.`)
-      : h('p', { class: 'studio-lead' }, `더 정교한 최신 영상 모델로 만들어요. 움직임이 더 자연스럽고 얼굴이 더 또렷해요. 영상 1개에 ${p.cost ?? 150} 크레딧을 쓰고, 만들지 못하면 돌려드려요.`);
+      : h('p', { class: 'studio-lead' }, `무료 영상보다 한 단계 위 모델로, 화질도 더 선명하게(720p) 만들어요. 움직임이 더 자연스럽고 얼굴이 더 또렷해요. 영상 1개에 ${p.cost ?? 150} 크레딧을 쓰고, 만들지 못하면 돌려드려요.`);
     const enabled = free ? fr.enabled : p.enabled;
     if (!enabled) { clear(paidBox).append(head, h('div', { class: 'card' }, h('b', null, '준비 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, '곧 열어요.'))); return; }
     if (p.helper) { clear(paidBox).append(head, h('div', { class: 'card muted' }, '움직이는 사진은 가족(보호자)만 만들 수 있어요. 만든 영상은 아래에서 볼 수 있어요.')); return; }
     const has = free ? fr.left > 0 : p.balance >= p.cost;
     const quota = h('div', { class: 'studio-wallet' },
       h('div', null, h('small', null, '오늘 남은 무료 영상'), h('b', { class: 'num' }, `${fr.left} / ${fr.per_day}`)),
-      has ? h('small', { class: 'muted' }, '기본 화질 · 5초') : h('small', { class: 'muted' }, `${nextFree(fr.next_at)}부터 다시 무료`));
+      has ? h('small', { class: 'muted' }, '기본 화질(480p) · 5초') : h('small', { class: 'muted' }, `${nextFree(fr.next_at)}부터 다시 무료`));
     const prev = h('button', { type: 'button', class: 'studio-pick', onclick: busy(async () => {
       const [f] = await pickMany('image/*', false); if (!f) return;
       const up = await uploadImage(f, 'image', 1280);

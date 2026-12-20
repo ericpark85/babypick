@@ -21,7 +21,7 @@ pub const PACKS: [(&str, i64, i64, i64); 3] = [
 
 /// (key, name shown to people, credits per use, provider cost per use in USD)
 pub const FEATURES: [(&str, &str, i64, f64); 2] = [
-    // Seedance 2.0, 480p, 5 s, no audio: about $0.35 (BytePlus ModelArk, $7 per million tokens)
+    // Seedance 1.0 Pro, 720p, 5 s: about 108k tokens x $2.5 per million = $0.27 (counted at $0.35 to be safe)
     ("studio_video", "AI 영상 · 크레딧 영상 (5초)", 150, 0.35),
     // Seedream 4.x image edit, one 2K picture: $0.03–0.04 (counted at the higher price)
     ("studio_image", "AI 이미지 (사진 1장)", 30, 0.04),

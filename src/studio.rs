@@ -131,31 +131,40 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     // take the credits (atomically); they come back if the provider refuses or the video fails
     let id = uid();
     let spent = if free { 0 } else { credits::spend(cx, &fid, &u.id, "studio_video", &id).await? };
-    let mut req = json!({
+    let req = json!({
         "model": if free {
             cx.var("SEEDANCE_FREE_MODEL").unwrap_or_else(|| "seedance-1-0-pro-fast-251015".into())
         } else {
-            cx.var("SEEDANCE_MODEL").unwrap_or_else(|| "dreamina-seedance-2-0-260128".into())
+            // not 2.x: Seedance 2.x refuses any input photo with a real human face, i.e. every baby photo
+            cx.var("SEEDANCE_PAID_MODEL").unwrap_or_else(|| "seedance-1-0-pro-250528".into())
         },
         "content": [
             { "type": "text", "text": m.2 },
             { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", b64(&img)) } }
         ],
-        "resolution": "480p", "ratio": "adaptive", "duration": 5, "watermark": true,
+        "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": 5, "watermark": true,
         "safety_identifier": hex(&crypto::hmac(cx.jwt_secret().as_bytes(), u.id.as_bytes()))[..32].to_string(),
     });
-    if !free {
-        req["generate_audio"] = json!(false); // the 1.0 models make no sound and do not take this field
-    }
     let auth = format!("Bearer {k}");
     let (st, v) = crate::net::json(Method::Post, &format!("{}/contents/generations/tasks", base(cx)), &[("authorization", &auth)], Some(&req)).await?;
     let task = s(&v, "id");
     if st >= 300 || task.is_empty() {
         worker::console_error!("seedance create {st}: {}", clip(&v.to_string(), 300));
+        // keep the provider's error code (no photo, no key) so a refusal can be looked up later
+        let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("").to_string();
+        db::audit(&cx.db, &u.id, "studio.create_failed", &id, &format!("{st} {}", clip(&code, 120))).await?;
         if spent > 0 {
             credits::add(cx, &fid, &u.id, spent, "refund", "studio_video", &id, "움직이는 사진 요청 실패로 돌려받음").await?;
         }
-        return Err(AppErr::Http(502, "영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.".into()));
+        let back = if spent > 0 { " 크레딧은 돌려드렸어요." } else { "" };
+        let msg = if code.contains("Sensitive") || code.contains("Privacy") || code.contains("Risk") {
+            format!("이 사진으로는 영상을 만들 수 없었어요. 다른 사진으로 해 보세요.{back}")
+        } else if code.contains("ModelNotOpen") || code.contains("NotFound") || st == 401 || st == 403 {
+            format!("영상 서비스 준비가 아직 끝나지 않았어요. 잠시 후 다시 해 주세요.{back}")
+        } else {
+            format!("영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.{back}")
+        };
+        return Err(AppErr::Http(502, msg));
     }
     let t = now();
     db::run(

@@ -278,7 +278,7 @@ console.log('studio');
     const tl = (await (await fetch(MOCK + '/tasks/log')).json()).tasks;
     const freeT = tl.slice(-2), paidT = tl[0];
     check('free video: cheapest model, 480p, no audio field', freeT.every((t) => /pro-fast/.test(t.model) && t.resolution === '480p' && !t.audio), freeT);
-    check('paid video: newest model', /seedance-2/.test(paidT?.model || '') && paidT.audio, paidT);
+    check('paid video: 1.0 Pro at 720p (2.x refuses real faces)', /seedance-1-0-pro-2/.test(paidT?.model || '') && paidT.resolution === '720p' && !paidT.audio, paidT);
     await api('DELETE', '/api/studio/jobs/' + FJ, undefined, A);
     if (VURL) { const v = await fetch(BASE + VURL); check('studio: deleted video gone', v.status === 404, v.status); }
     // AI 이미지
