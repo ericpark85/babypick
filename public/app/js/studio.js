@@ -2,9 +2,11 @@
 //  · AI 영상
 //     - 무료 영상 (cheapest Seedance, once a day, up to 3 photos) and 크레딧 영상 (720p, credits per photo, up to 5):
 //       one or more photos, then a template or the parent's own words; each photo becomes its own 5-second clip.
-//     - 한 편으로 완성하기: the clips (or one) are joined on the phone (canvas + MediaRecorder) into one 9:16 video with
+//     - 한 편으로 완성하기: the clips (or one) are joined on the phone (canvas + MediaRecorder) into one video with
 //       a title, a caption per scene, a mood and the child's own recorded voice (아이 목소리). Shots change with a
 //       dissolve, slide or zoom, and each caption belongs to its own scene. No credits for this step.
+//       The frame takes the clips' own shape (세로 · 가로 · 정사각) unless the parent picks one; a clip whose shape
+//       differs is shown whole over a soft blurred copy of itself, never cut down to fit.
 //  · AI 이미지 (credits): a photo edited by an outside service (Seedream): a theme, the parent's own words, or a
 //    family member who is not in the photo added in from another photo. A before/after slider shows the change.
 // Photos go outside only with a parent's consent each time.
@@ -12,7 +14,19 @@ import { S, api, h, clear, toast, fail, busy, uploadImage, icon, kstDate, ago, c
 import { needBaby } from './main.js';
 import { homeBar } from './today.js';
 
-const W = 720, H = 1280, FPS = 30;
+let W = 720, H = 1280; // the frame of the video being made (set by render)
+const FPS = 30;
+const FRAMES = { portrait: [720, 1280], landscape: [1280, 720], square: [960, 960] };
+const SHAPES = [['auto', '사진에 맞춤'], ['portrait', '세로'], ['landscape', '가로'], ['square', '정사각']];
+/** The frame for these pictures: the shape most of them have (a photo within 15% of square counts as square). */
+export function frameFor(dims, pick = 'auto') {
+  if (FRAMES[pick]) return pick;
+  const vote = { portrait: 0, landscape: 0, square: 0 };
+  for (const [w, h] of dims) { if (!w || !h) continue; const a = w / h; vote[a > 1.15 ? 'landscape' : a < 0.87 ? 'portrait' : 'square']++; }
+  const [best, n] = Object.entries(vote).sort((x, y) => y[1] - x[1])[0];
+  return n ? best : 'portrait';
+}
+const bar = () => Math.round(H * 0.094); // 시네마 필름 letterbox
 const PHOTO_S = 3.4, TR_S = 0.7, END_S = 1.8;
 const FONT = "-apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif";
 const STYLES = [['full', '꽉 찬 화면'], ['album', '포근한 앨범'], ['film', '시네마 필름']];
@@ -103,7 +117,7 @@ function shot(g, s, k, style, { dx = 0, sc = 1, alpha = 1 } = {}) {
   if (style === 'album') {
     if (s.back) g.drawImage(s.back, dx * 0.4, 0, W, H);
     g.fillStyle = 'rgba(255,250,245,.32)'; g.fillRect(0, 0, W, H);
-    const [fw, fh] = contain(sw, sh, W - 96, H - 360);
+    const [fw, fh] = contain(sw, sh, W * 0.866, H * 0.72);
     g.translate(W / 2 + x * 0.5, H / 2 - 50 + y * 0.5); g.rotate(r); g.scale(z * 0.94, z * 0.94);
     g.shadowColor = 'rgba(40,60,50,.28)'; g.shadowBlur = 40; g.shadowOffsetY = 16;
     g.fillStyle = '#fff'; rrect(g, -fw / 2 - 14, -fh / 2 - 14, fw + 28, fh + 28, 26); g.fill();
@@ -111,8 +125,17 @@ function shot(g, s, k, style, { dx = 0, sc = 1, alpha = 1 } = {}) {
     g.save(); rrect(g, -fw / 2, -fh / 2, fw, fh, 16); g.clip(); g.drawImage(src, -fw / 2, -fh / 2, fw, fh); g.restore();
   } else {
     const [cw, ch] = cover(sw, sh, W, H);
-    g.translate(W / 2 + x, H / 2 + y); g.rotate(r); g.scale(z, z);
-    g.drawImage(src, -cw / 2, -ch / 2, cw, ch);
+    if (Math.min(W / cw, H / ch) >= 0.88) {
+      g.translate(W / 2 + x, H / 2 + y); g.rotate(r); g.scale(z, z);
+      g.drawImage(src, -cw / 2, -ch / 2, cw, ch);
+    } else {
+      // the shapes differ: the whole picture, over a blurred copy of itself (or dark, for film)
+      if (style !== 'film' && s.back) { g.drawImage(s.back, dx, 0, W, H); g.fillStyle = 'rgba(255,250,245,.18)'; g.fillRect(0, 0, W, H); }
+      const room = style === 'film' ? H - bar() * 2 : H;
+      const [fw, fh] = contain(sw, sh, W, room);
+      g.translate(W / 2 + x * 0.4, H / 2 + y * 0.4); g.rotate(r * 0.5); g.scale(Math.min(z, 1.04), Math.min(z, 1.04));
+      g.drawImage(src, -fw / 2, -fh / 2, fw, fh);
+    }
   }
   g.restore();
 }
@@ -142,19 +165,20 @@ function filmLook(g, frameNo) {
   }
   const ox = (frameNo * 37) % 128, oy = (frameNo * 61) % 128;
   g.save(); g.translate(-ox, -oy); g.fillStyle = g.createPattern(grainTile, 'repeat'); g.fillRect(0, 0, W + 128, H + 128); g.restore();
-  g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, W, 120); g.fillRect(0, H - 120, W, 120);
+  g.fillStyle = '#0b0b0c'; g.fillRect(0, 0, W, bar()); g.fillRect(0, H - bar(), W, bar());
 }
 
 /** Make the video. items: [{bmp}|{video}, caption]. voice: decoded AudioBuffers to lay over it. */
-async function render({ items, title, voice, ac, onProgress, signal, live, style = 'full', withAudio = true }) {
+async function render({ items, title, voice, ac, onProgress, signal, live, style = 'full', withAudio = true, shape = 'auto' }) {
+  [W, H] = FRAMES[frameFor(items.map((it) => (it.video ? [it.video.videoWidth, it.video.videoHeight] : [it.bmp.width, it.bmp.height])), shape)];
   // the canvas is shown while recording: iOS Safari only captures frames from a canvas that is on the page
-  const c = h('canvas', { width: W, height: H, class: 'studio-live' });
+  const c = h('canvas', { width: W, height: H, class: 'studio-live' + (W > H ? ' wide' : W === H ? ' square' : '') });
   clear(live).append(c);
   const g = c.getContext('2d');
   const segs = items.map((it, n) => ({
     ...it, dur: it.video ? Math.min(it.video.duration || 5, 8) : PHOTO_S,
     move: MOVES[n % MOVES.length], tr: TRANSITIONS[n % TRANSITIONS.length],
-    back: style === 'album' ? softBack(it.video || it.bmp, it.video ? it.video.videoWidth || W : it.bmp.width, it.video ? it.video.videoHeight || H : it.bmp.height) : null,
+    back: style !== 'film' ? softBack(it.video || it.bmp, it.video ? it.video.videoWidth || W : it.bmp.width, it.video ? it.video.videoHeight || H : it.bmp.height) : null,
   }));
   let total = segs.reduce((a, s) => a + s.dur, 0) + END_S;
   const voiceStart = 0.5, gap = 0.25;
@@ -163,7 +187,7 @@ async function render({ items, title, voice, ac, onProgress, signal, live, style
   const starts = []; segs.reduce((t, s) => { starts.push(t); return t + s.dur; }, 0);
   const endAt = total - END_S;
   const dots = makeSparks();
-  const capY = style === 'film' ? H - 60 : H - 170;
+  const capY = style === 'film' ? H - bar() / 2 : H - Math.round(H * 0.133);
 
   const stream = c.captureStream(FPS);
   const vtrack = stream.getVideoTracks()[0];
@@ -317,7 +341,7 @@ export async function studio(el, route) {
   // ---- 한 편으로 완성하기: AI clips (one or several) joined on the phone, with a title, captions, mood and the child's voice
   function joinSheet(clips) {
     const items = clips.map((j) => ({ url: j.video, thumb: j.photo, caption: '' }));
-    let style = clips[0]?.style || 'full', url = null;
+    let style = clips[0]?.style || 'full', shape = 'auto', url = null;
     sheet(clips.length > 1 ? `영상 ${clips.length}개를 한 편으로` : '자막·목소리 넣기', (close) => {
       const titleIn = h('input', { type: 'text', maxlength: 30, placeholder: `예: ${b.name}의 첫 봄나들이`, 'aria-label': '영상 제목' });
       const sayIn = h('input', { type: 'text', maxlength: 100, placeholder: '예: 엄마 사랑해 (비우면 목소리 없이)', 'aria-label': '아이 목소리로 넣을 말' });
@@ -338,7 +362,12 @@ export async function studio(el, route) {
         items.length > 1 ? h('div', { class: 'row' },
           n > 0 ? h('button', { class: 'btn small ghost', 'aria-label': '앞으로', onclick: () => { [items[n - 1], items[n]] = [items[n], items[n - 1]]; drawList(); } }, '◀') : null,
           h('button', { class: 'btn small ghost', onclick: () => { items.splice(n, 1); drawList(); } }, '빼기')) : null)));
-      drawStyles(); drawList();
+      const shapeBox = h('div', { class: 'studio-chips', role: 'radiogroup', 'aria-label': '화면 모양' });
+      const drawShapes = () => clear(shapeBox).append(...SHAPES.map(([k, l]) => h('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(shape === k), class: 'chip' + (shape === k ? ' on' : ''),
+        onclick: () => { shape = k; drawShapes(); },
+      }, l)));
+      drawStyles(); drawShapes(); drawList();
       const voiceBuffers = async (ac) => {
         const text = sayIn.value.trim();
         clear(sayNote);
@@ -381,7 +410,7 @@ export async function studio(el, route) {
           const voice = await voiceBuffers(ac);
           const its = [];
           for (const it of items) its.push({ video: await videoEl(it.url), caption: it.caption });
-          const opts = { items: its, title: titleIn.value.trim(), voice, ac, live, style, signal: st.abort.signal, onProgress: (p) => { prog.firstChild.style.width = `${Math.round(p * 100)}%`; } };
+          const opts = { items: its, title: titleIn.value.trim(), voice, ac, live, style, shape, signal: st.abort.signal, onProgress: (p) => { prog.firstChild.style.width = `${Math.round(p * 100)}%`; } };
           let made = await render(opts);
           if (!made) { clear(out); clear(live); toast('만들기를 멈췄어요.'); return; }
           // some phones record only the first moment: check the real length, and try once more without sound
@@ -401,6 +430,8 @@ export async function studio(el, route) {
         h('p', { class: 'studio-lead' }, `${items.length > 1 ? 'AI 영상들을 순서대로 이어 붙이고' : 'AI 영상에'} 제목과 장면마다 한 줄 글귀, ${b.name} 목소리를 넣어요. 휴대폰 안에서 만들어서 크레딧이 들지 않아요.`),
         list,
         h('div', { class: 'studio-sec' }, h('b', null, '분위기'), styleBox),
+        h('div', { class: 'studio-sec' }, h('b', null, '화면 모양'), shapeBox,
+          h('small', { class: 'muted', style: { display: 'block', marginTop: '6px' } }, '사진에 맞춤은 영상의 모양을 따라가요. 모양이 다른 장면도 잘리지 않고 전체가 보여요.')),
         h('div', { class: 'card', style: { marginTop: '12px' } },
           h('label', { class: 'field' }, h('span', null, '영상 제목 (처음에 크게 나와요)'), titleIn),
           h('label', { class: 'field' }, h('span', null, `${b.name} 목소리로 넣을 말`), sayIn,
