@@ -15,12 +15,13 @@ export async function more(el, route) {
   el.append(
     h('div', { class: 'card row', style: { marginBottom: '14px' } }, h('div', { class: 'grow' }, h('b', null, u.name), h('div', { class: 'muted', style: { fontSize: '13px' } }, u.email || ({ kakao: '카카오 로그인', google: 'Google 로그인', apple: 'Apple 로그인' }[u.provider] || ''))),
       h('span', { class: 'chip' }, ROLE[S.me.family_role] || '')),
+    walletCard(),
     inviteCard(),
     h('div', { class: 'list' },
+      li('#calendar', '캘린더', '접종·검진·예약 일정 · 휴대폰 캘린더에 추가'),
       li('#more/babies', '아기 정보', S.me.babies.map((b) => b.name).join(', ') || '등록된 아기 없음'),
       li('#more/family', '가족 공유', '배우자·조부모·도우미 초대와 권한'),
       li('#reminders', '알림 시간', '수유·약·이유식 알림 · AI 베이비시터 추천으로 자동 설정'),
-      li('#credits', '크레딧', '충전과 사용 내역 · 유료 기능 어디서나 사용'),
       li('#notifications', '알림', S.me.unread ? `읽지 않은 알림 ${S.me.unread}개` : '접종·검진·소모품·거래 알림'),
       li('#reports', '병원 기록지', '의사에게 보여줄 요약과 공유 링크'),
       li('#more/google', '구글 캘린더·Gmail 연결', u.google_linked ? `${u.google_email || '연결됨'}` : '연결 안 됨'),
@@ -38,6 +39,17 @@ export async function more(el, route) {
       u.role === 'admin' ? h('a', { class: 'li', href: '/admin/' }, h('span', { class: 'x' }, '운영 관리자 콘솔'), h('span', { class: 'chev' }, '›')) : null),
     h('button', { class: 'btn block', style: { marginTop: '16px' }, onclick: () => logout() }, '로그아웃'),
     footer());
+}
+
+// 우리 가족 크레딧: the balance and the two things people do with it, at the top of 마이페이지
+function walletCard() {
+  const n = S.me.credits || 0, helper = S.me.family_role === 'HELPER';
+  return h('div', { class: 'card wallet-card' },
+    h('div', { class: 'row between' },
+      h('div', null, h('small', null, '우리 가족 크레딧'), h('b', { class: 'num' }, n.toLocaleString('ko-KR'))),
+      helper ? h('a', { class: 'btn small', href: '#credits' }, '사용 내역') : h('a', { class: 'btn primary', href: '#credits' }, '충전하기')),
+    h('p', { class: 'muted' }, helper ? '가족이 함께 쓰는 크레딧이에요. 충전은 보호자가 할 수 있어요.' : `AI 영상 1편 150 · AI 이미지 1장 30 크레딧. 가족이 함께 써요.`),
+    helper ? null : h('a', { class: 'linkbtn', href: '#credits' }, '사용 내역 보기 ›'));
 }
 
 // 가족 초대: the two things people look for in 마이페이지 — make a code (admins) and type a code (everyone)
@@ -206,11 +218,30 @@ async function account(el) {
 
 export async function notifications(el) {
   const r = await api('/api/notifications');
-  const list = r.notifications || [];
-  // opening this screen reads everything: the bell count goes to 0 right away (the list still marks what was new)
-  api('/api/notifications/read', { body: {} }).then(() => emit('unread', 0)).catch(() => {});
-  el.append(h('h3', { style: { margin: '4px 0 12px' } }, '알림'),
-    list.length ? h('div', { class: 'list' }, ...list.map((n) => h('a', { class: 'li', href: (n.link || '#today').replace(/^\/app\//, ''), style: n.read_at ? {} : { background: 'var(--line-2)' } },
-      h('div', { class: 'x' }, h('b', null, n.title), n.body ? h('small', { class: 'ink2' }, n.body) : null, h('small', { class: 'muted' }, ago(n.created_at))),
-      n.read_at ? null : h('span', { class: 'chip brand' }, '새 알림')))) : h('div', { class: 'list' }, h('div', { class: 'empty' }, '알림이 없어요.')));
+  const { kindLabel, showDeck } = await import('./notice.js');
+  const all = r.notifications || [];
+  const st = { only: false };
+  const fresh = all.filter((n) => !n.read_at).length;
+  const box = h('div');
+  const dayKey = (t) => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
+  const today = dayKey(Date.now()), yday = dayKey(Date.now() - 86400e3);
+  const dayName = (d) => (d === today ? '오늘' : d === yday ? '어제' : `${+d.slice(5, 7)}월 ${+d.slice(8)}일`);
+  const draw = () => {
+    const list = st.only ? all.filter((n) => !n.read_at) : all;
+    const groups = [];
+    list.forEach((n) => { const d = dayKey(n.created_at); if (!groups.length || groups[groups.length - 1].d !== d) groups.push({ d, items: [] }); groups[groups.length - 1].items.push(n); });
+    clear(box).append(...(groups.length ? groups.map((g) => h('div', null, h('div', { class: 'noti-day' }, dayName(g.d)),
+      h('div', { class: 'list' }, ...g.items.map((n) => h('a', { class: 'li noti' + (n.read_at ? '' : ' new'), href: (n.link || '#today').replace(/^\/app\//, '') },
+        h('div', { class: 'x' }, h('small', { class: 'noti-kind' }, kindLabel(n.kind), ' · ', ago(n.created_at)), h('b', null, n.title), n.body ? h('small', { class: 'ink2' }, n.body) : null),
+        n.read_at ? null : h('i', { class: 'noti-dot', 'aria-label': '새 알림' }))))))
+      : [h('div', { class: 'list' }, h('div', { class: 'empty' }, st.only ? '안 읽은 알림이 없어요.' : '알림이 없어요.'))]));
+  };
+  el.append(
+    h('div', { class: 'row between', style: { margin: '4px 0 10px' } }, h('h3', { style: { margin: 0 } }, '알림'), h('a', { class: 'btn small ghost', href: '#calendar' }, '캘린더')),
+    fresh ? h('button', { class: 'noti-deck-btn', onclick: () => showDeck({ force: true }) }, h('b', null, `새 알림 ${fresh}개`), h('span', null, '한 장씩 넘겨 보기 ›')) : null,
+    h('div', { style: { margin: '10px 0' } }, seg([['all', '전체'], ['new', '안 읽은 알림']], 'all', (v) => { st.only = v === 'new'; draw(); })),
+    box);
+  draw();
+  // leaving this screen reads everything: the bell count goes to 0 then (the list still marks what was new)
+  return () => { if (fresh) api('/api/notifications/read', { body: {} }).then(() => emit('unread', 0)).catch(() => {}); };
 }

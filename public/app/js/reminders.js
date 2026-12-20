@@ -13,7 +13,7 @@ export async function reminders(el) {
   if (needBaby(el)) return;
   const b = S.baby;
   const box = h('div');
-  el.append(h('a', { class: 'btn small', href: '#today' }, '← 홈'),
+  el.append(h('div', { class: 'row between' }, h('a', { class: 'btn small', href: '#today' }, '← 홈'), h('a', { class: 'btn small', href: '#calendar' }, '캘린더로 보기')),
     h('h3', { style: { margin: '12px 0 4px' } }, '알림 시간'),
     h('p', { class: 'muted', style: { margin: '0 0 12px' } }, `${b.name}의 수유·약·이유식 시간을 정해 두면 가족 모두에게 알려 드려요.`),
     box);

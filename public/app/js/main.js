@@ -400,6 +400,8 @@ function start() {
   openSocket();
   flushQueue();
   render();
+  // unread notices drop in as a deck a moment after opening (once per new notice)
+  setTimeout(() => { if (route.name !== 'notifications') import('./notice.js').then((m) => m.showDeck()).catch(() => {}); }, 1200);
 }
 
 function buildShell() {
@@ -422,6 +424,7 @@ function buildShell() {
     // or a duplicate the server skipped), and only say so when my count actually went up
     if (type === 'rt' && m.type === 'notification' && m.except !== S.me?.user?.id) syncUnread(m.title);
     if (type === 'unread') { S.me.unread = m; drawTop(); }
+    if (type === 'credits' && S.me) { S.me.credits = m; drawTop(); }
     if (type === 'rt' && m.type === 'baby') loadMe().catch(() => {});
   });
   drawOffline();
@@ -436,7 +439,7 @@ async function syncUnread(title) {
     const r = await api('/api/notifications/unread');
     const before = S.me.unread || 0;
     if (r.unread !== before) { S.me.unread = r.unread; drawTop(); }
-    if (title && r.unread > before && route.name !== 'notifications') toast(title);
+    if (r.unread > before && route.name !== 'notifications') import('./notice.js').then((m) => m.showDeck()).catch(() => { if (title) toast(title); });
   } catch {} finally { unreadBusy = false; }
 }
 
@@ -454,7 +457,10 @@ export function drawTop() {
     h('span', { class: 'ell' }, h('b', null, b ? b.name : '아기 등록'), h('small', { class: 'muted' }, b ? b.age?.label || '' : '눌러서 아기를 등록해요')));
   const bell = h('a', { class: 'icon-btn', href: '#notifications', 'aria-label': '알림' }, icon('bell'), S.me?.unread ? h('span', { class: 'badge' }, S.me.unread > 9 ? '9+' : S.me.unread) : null);
   const menu = h('a', { class: 'icon-btn', href: '#more', 'aria-label': '설정' }, icon('menu'));
-  clear(topEl).append(babyBtn, bell, menu);
+  // family credits, always one tap from 충전 (shown once the family exists)
+  const cr = S.me?.family_id ? h('a', { class: 'top-credit' + ((S.me.credits || 0) < 150 ? ' low' : ''), href: '#credits', 'aria-label': `우리 가족 크레딧 ${(S.me.credits || 0).toLocaleString('ko-KR')}, 눌러서 충전` },
+    h('small', null, '크레딧'), h('b', { class: 'num' }, (S.me.credits || 0).toLocaleString('ko-KR')), (S.me.credits || 0) < 150 ? h('span', { class: 'plus' }, '충전') : null) : null;
+  clear(topEl).append(babyBtn, cr, bell, menu);
 }
 
 function babySwitcher() {

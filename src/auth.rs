@@ -345,12 +345,13 @@ pub async fn me(cx: &Cx, u: &User) -> R<Response> {
         })
         .collect();
     let unread = db::count(&cx.db, "SELECT COUNT(*) AS n FROM notifications WHERE user_id = ?1 AND read_at IS NULL", a![u.id.clone()]).await?;
+    let credits = match &u.family_id { Some(fid) => crate::credits::balance(cx, fid).await?, None => 0 };
     let mut pu = public_user(&u.raw);
     pu["nb_verified"] = json!(u.nb_verified());
     pu["google_linked"] = json!(u.raw.get("google_refresh_enc").map(|x| !x.is_null()).unwrap_or(false));
     ok(json!({
         "user": pu, "families": fams, "family_id": u.family_id, "family_role": u.family_role,
-        "baby_id": u.baby_id, "babies": babies, "unread": unread,
+        "baby_id": u.baby_id, "babies": babies, "unread": unread, "credits": credits,
         "forward_domain": cx.var("MAIL_FORWARD_DOMAIN"),
     }))
 }

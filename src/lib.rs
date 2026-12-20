@@ -12,6 +12,7 @@ mod crypto;
 mod ctx;
 mod db;
 mod google;
+mod ics;
 mod growth_data;
 mod hub;
 mod kids;
@@ -175,6 +176,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
             return google::mail_inbound(cx, token, sec, b2).await;
         }
         (Method::Get, ["api", "media", id]) => return media::serve(cx, id, &q).await,
+        (Method::Get, ["api", "cal", fid, file]) => return ics::feed(cx, fid, file).await,
         (Method::Get, ["api", "studio", "v", id]) => {
             let rg = req.headers().get("range")?;
             return studio::serve(cx, id, &q, rg).await;
@@ -258,6 +260,7 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Get, ["api", "foods"]) => care::foods(cx, u, q).await,
         (Method::Post, ["api", "foods", "reaction"]) => care::food_reaction(cx, u, body(&mut req).await?).await,
         (Method::Get, ["api", "schedules"]) => care::schedules(cx, u, q).await,
+        (Method::Get, ["api", "calendar", "subscribe"]) => ics::link(cx, u).await,
         (Method::Post, ["api", "schedules"]) => care::create_schedule(cx, u, body(&mut req).await?).await,
         (Method::Post, ["api", "schedules", "bulk"]) => care::bulk_schedules(cx, u, body(&mut req).await?).await,
         (Method::Post, ["api", "schedules", "complete-past"]) => care::complete_past(cx, u, body(&mut req).await?).await,
@@ -278,9 +281,10 @@ async fn route(cx: &Cx, mut req: Request, origin_ok: bool) -> R<Response> {
         (Method::Patch, ["api", "voice", "clips", id]) => voice::update(cx, u, id, body(&mut req).await?).await,
         (Method::Delete, ["api", "voice", "clips", id]) => voice::delete(cx, u, id).await,
         (Method::Post, ["api", "voice", "say"]) => voice::say(cx, u, body(&mut req).await?).await,
-        // AI베베 스튜디오
+        // AI 스튜디오
         (Method::Get, ["api", "studio"]) => studio::get(cx, u, q).await,
         (Method::Post, ["api", "studio", "jobs"]) => studio::create(cx, u, body(&mut req).await?).await,
+        (Method::Post, ["api", "studio", "images"]) => studio::create_image(cx, u, body(&mut req).await?).await,
         (Method::Get, ["api", "studio", "jobs", id]) => studio::job(cx, u, id).await,
         (Method::Delete, ["api", "studio", "jobs", id]) => studio::delete(cx, u, id).await,
         (Method::Get, ["api", "reminders"]) => remind::get(cx, u, q).await,

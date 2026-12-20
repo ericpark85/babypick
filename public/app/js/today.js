@@ -71,7 +71,7 @@ export async function today(el) {
       h('div', { class: 'sec-h' }, h('h3', null, `${b.name}의 오늘`), h('a', { href: '#logs' }, '전체 보기')),
       timeline(shown, pending, load),
       todays.length > shown.length ? h('a', { class: 'btn soft block', style: { marginTop: '8px' }, href: '#logs' }, `오늘 기록 ${todays.length}개 모두 보기`) : null,
-      (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '일정 전체')) : null,
+      (sm.upcoming || []).length ? h('div', { class: 'sec-h' }, h('h3', null, '곧 다가와요'), h('a', { href: '#calendar' }, '캘린더 보기')) : null,
       (sm.upcoming || []).length ? upcoming(sm.upcoming.slice(0, 2)) : null,
       h('div', { class: 'sec-h' }, h('h3', null, '자주 쓰는 메뉴')),
       menuGrid(),
@@ -97,8 +97,8 @@ export function homeBar(mode) {
       await loadMe(); render();
     }),
   }, babyAvatar(k, 28), h('span', null, k.name)))) : null;
-  // AI베베 스튜디오 sits beside the two home modes but is its own screen (#studio)
-  const modes = h('div', { class: 'mode-toggle' }, seg([['board', '대시보드'], ['sitter', 'AI 베이비시터'], ['studio', 'AI베베 스튜디오']], mode, (v) => {
+  // AI 스튜디오 sits beside the two home modes but is its own screen (#studio)
+  const modes = h('div', { class: 'mode-toggle' }, seg([['board', '대시보드'], ['sitter', 'AI 베이비시터'], ['studio', 'AI 스튜디오']], mode, (v) => {
     if (v === 'studio') { location.hash = '#studio'; return; }
     localStorage.setItem('bp_home_mode', v);
     if (location.hash.startsWith('#studio')) location.hash = '#today'; else render();
@@ -113,7 +113,7 @@ function menuGrid() {
     go('#feedlog', ['feed', 'bottle'], '수유일지'),
     go('#weekly', ['grow', 'note'], '육아 리포트'),
     go('#growth', ['grow', 'ruler'], '성장 그래프'),
-    go('#calendar', ['health', 'doctor'], '접종 일정'),
+    go('#calendar', ['health', 'doctor'], '캘린더'),
     go('#local', ['health', 'thermo'], '병원·약국'),
     go('#info/meals', ['food', 'bowl'], '추천 식단'),
     go('#reports', ['health', 'pill'], '병원 기록지'),

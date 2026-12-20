@@ -218,6 +218,13 @@ console.log('studio');
     await setPay({ id: P1, status: 'PAID', amount: 5000 });
     r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, C); check('credits: other family cannot confirm', r.s >= 400 && r.s < 500, r.j);
     r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, A); check('credits: paid → 500 credits', r.s === 200 && r.j.added === 500 && r.j.balance === 500, r.j);
+    r = await api('GET', '/api/me', undefined, B); check('credits: balance in /api/me for the whole family', r.j.credits === 500, r.j.credits);
+    r = await api('GET', '/api/calendar/subscribe', undefined, A); check('calendar: subscribe address', r.s === 200 && /\/api\/cal\/.+\.ics$/.test(r.j.url) && r.j.webcal.startsWith('webcal://') && r.j.google.includes('calendar.google.com'), r.j);
+    { const path = new URL(r.j.url).pathname;
+      let f = await fetch(BASE + path); const body = await f.text();
+      check('calendar: feed served without a session', f.status === 200 && /text\/calendar/.test(f.headers.get('content-type')) && body.startsWith('BEGIN:VCALENDAR') && body.includes('BEGIN:VEVENT'), [f.status, body.slice(0, 200)]);
+      f = await fetch(BASE + path.replace(/\/[^/]+\.ics$/, '/AAAAAAAAAAAAAAAAAAAAAAAA.ics')); check('calendar: wrong token 404', f.status === 404, f.status);
+      r = await api('GET', '/api/calendar/subscribe', undefined, C); check('calendar: no family, no address', r.s === 400 && /가족/.test(r.j.error), r.j); }
     r = await api('POST', `/api/credits/pay/${P1}/confirm`, {}, A); check('credits: confirm twice adds nothing', r.s === 200 && r.j.added === 0 && r.j.balance === 500, r.j);
     r = await api('POST', '/api/credits/pay', { pack: 'c10' }, A); check('credits: bonus pack', r.j.payment?.credits === 1100 && r.j.payment?.amount === 10000, r.j); const P2 = r.j.payment?.id;
     await setPay({ id: P2, status: 'PAID', amount: 100 });
@@ -250,7 +257,48 @@ console.log('studio');
     r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: credits returned only once', r.j.paid.balance === 350, r.j.paid);
     r = await api('GET', '/api/credits', undefined, A); check('credits: ledger shows charge, use and refund', ['charge', 'use', 'refund'].every((k) => r.j.ledger.some((x) => x.kind === k)) && r.j.ledger[0].balance_after === 350, r.j.ledger);
     r = await api('DELETE', '/api/studio/jobs/' + J, undefined, A); check('studio: delete', r.s === 200, r.j);
+    // 무료 영상: cheapest model, no credits, once a day per family; a failed one does not use up the day
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('free video: info', r.j.free?.enabled === true && r.j.free.left === 1 && r.j.free.per_day === 1, r.j.free);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', tier: 'free' }, A); check('free video: consent required', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true, tier: 'free' }, H); check('free video: helper cannot create', r.s === 403, r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'sleep', consent: true, tier: 'free' }, A); const FF = r.j.job?.id;
+    check('free video: started without credits', r.s === 200 && r.j.job?.label === 'free', r.j);
+    job = null;
+    for (let n = 0; n < 6 && job?.status !== 'failed'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + FF, undefined, A)).j.job; }
+    check('free video: failure says nothing about credits', job?.status === 'failed' && /다른 사진/.test(job.error) && !/크레딧/.test(job.error), job);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('free video: failed one does not count, wallet untouched', r.j.free.left === 1 && r.j.paid.balance === 350, [r.j.free, r.j.paid.balance]);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'hands', consent: true, tier: 'free' }, A); const FJ = r.j.job?.id;
+    check('free video: made', r.s === 200, r.j);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, B); check('free video: used up for the whole family', r.j.free.left === 0 && r.j.free.next_at > Date.now() && r.j.paid.balance === 350, r.j.free);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true, tier: 'free' }, B); check('free video: second one today refused gently', r.s === 429 && /내일/.test(r.j.error), r.j);
+    job = null;
+    for (let n = 0; n < 6 && job?.status !== 'done'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + FJ, undefined, A)).j.job; }
+    check('free video: finished and stored', job?.status === 'done' && job.video && job.size > 1000, job);
+    const tl = (await (await fetch(MOCK + '/tasks/log')).json()).tasks;
+    const freeT = tl.slice(-2), paidT = tl[0];
+    check('free video: cheapest model, 480p, no audio field', freeT.every((t) => /pro-fast/.test(t.model) && t.resolution === '480p' && !t.audio), freeT);
+    check('paid video: newest model', /seedance-2/.test(paidT?.model || '') && paidT.audio, paidT);
+    await api('DELETE', '/api/studio/jobs/' + FJ, undefined, A);
     if (VURL) { const v = await fetch(BASE + VURL); check('studio: deleted video gone', v.status === 404, v.status); }
+    // AI 이미지
+    const IMG = { baby_id: BABY, photo_id: PHOTO, w: 900, h: 1200 };
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('image: info', r.j.paid.image_cost === 30 && r.j.themes?.length === 8 && r.j.who?.length === 7 && r.j.poses?.length === 3, r.j);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'theme', theme: 'xmas' }, A); check('image: consent required', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'theme', theme: 'xmas', consent: true }, H); check('image: helper cannot create', r.s === 403, r.j);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'theme', theme: 'mars', consent: true }, A); check('image: unknown theme', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'family', who: 'grandma', consent: true }, A); check('image: family needs a person photo', r.s === 400, r.j);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'edit', prompt: ' ', consent: true }, A); check('image: edit needs words', r.s === 400, r.j);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('image: refused requests cost nothing', r.j.paid.balance === 350, r.j.paid);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'theme', theme: 'xmas', consent: true }, A);
+    check('image: theme made and stored', r.s === 200 && r.j.job?.kind === 'image' && r.j.job.status === 'done' && r.j.job.image && r.j.job.label === '크리스마스', r.j);
+    const IJ = r.j.job;
+    if (IJ?.image) { const v = await fetch(BASE + IJ.image); check('image: served', v.status === 200 && /^image\//.test(v.headers.get('content-type') || '') && (await v.arrayBuffer()).byteLength > 20, v.status); }
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'family', who: 'grandpa', pose: 'hug', ref_ids: [PHOTO], consent: true }, A); check('image: family made', r.s === 200 && /할아버지/.test(r.j.job?.label || ''), r.j);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('image: 30 credits each', r.j.paid.balance === 290, r.j.paid);
+    r = await api('POST', '/api/studio/images', { ...IMG, mode: 'edit', prompt: 'fail-me 바다로', consent: true }, A); check('image: rejected gently', r.s === 502 && /돌려/.test(r.j.error || ''), r.j);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('image: failed one refunded', r.j.paid.balance === 290 && r.j.jobs.some((j) => j.kind === 'image' && j.status === 'failed'), r.j.paid);
+    r = await api('DELETE', '/api/studio/jobs/' + IJ?.id, undefined, A); check('image: delete', r.s === 200, r.j);
+    if (IJ?.image) { const v = await fetch(BASE + IJ.image); check('image: deleted image gone', v.status === 404, v.status); }
   }
 }
 

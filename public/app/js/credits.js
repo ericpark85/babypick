@@ -1,6 +1,6 @@
 // 크레딧: one family wallet for every paid feature. Charge it here (PortOne V2), see what each feature costs,
 // and see where the credits went.
-import { api, h, clear, toast, fail, busy, confirmSheet, ago } from './core.js';
+import { api, h, clear, toast, fail, busy, confirmSheet, ago, emit } from './core.js';
 
 const won = (n) => `${n.toLocaleString('ko-KR')}원`;
 
@@ -43,6 +43,7 @@ export async function credits(el) {
 
   async function draw() {
     const d = await api('/api/credits');
+    emit('credits', d.balance);
     const packs = d.pay && !d.helper
       ? h('div', { class: 'studio-packs' }, ...d.packs.map((k) => h('button', { type: 'button', class: 'studio-pack', onclick: busy(async () => { if (await charge(k)) draw(); }) },
         h('b', null, won(k.price)), h('span', null, `${(k.credits + k.bonus).toLocaleString('ko-KR')} 크레딧`),
@@ -54,7 +55,7 @@ export async function credits(el) {
         packs),
       h('div', { class: 'sec-h' }, h('h3', null, '어디에 쓰나요')),
       h('div', { class: 'list' }, ...d.features.map((f) => h('div', { class: 'li' }, h('div', { class: 'x' }, h('b', null, f.name)), h('span', { class: 'chip' }, `${f.credits} 크레딧`)))),
-      h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 0 0' } }, '만들지 못했거나 실패한 경우 쓴 크레딧은 자동으로 돌려드려요. 추억 영상, AI 베이비시터, 기록 기능은 크레딧 없이 무료예요.'),
+      h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 0 0' } }, '만들지 못했거나 실패한 경우 쓴 크레딧은 자동으로 돌려드려요. 무료 AI 영상(하루 1편), 사진 모아 만들기, AI 베이비시터, 기록 기능은 크레딧 없이 무료예요.'),
       h('div', { class: 'sec-h' }, h('h3', null, '사용 내역')),
       d.ledger.length
         ? h('div', { class: 'list' }, ...d.ledger.map((x) => h('div', { class: 'li' },
