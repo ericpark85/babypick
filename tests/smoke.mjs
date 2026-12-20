@@ -283,6 +283,17 @@ console.log('studio');
     r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: failed job gives the credits back', r.j.paid.balance === 350, r.j.paid);
     await api('GET', '/api/studio/jobs/' + F, undefined, A);
     r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: credits returned only once', r.j.paid.balance === 350, r.j.paid);
+    // length: 5 / 8 / 12 s, credits by length
+    check('studio: lengths and prices', (r.j.paid.lengths || []).map((l) => l.secs + ':' + l.cost).join() === '5:150,8:240,12:360', r.j.paid.lengths);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true, secs: 7 }, A); check('studio: unknown length refused', r.s === 400 && /12초/.test(r.j.error), r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'smile', consent: true, secs: 12 }, A); check('studio: 12 s needs 360 credits', r.s === 402 && /360/.test(r.j.error), r.j);
+    r = await api('POST', '/api/studio/jobs', { baby_id: BABY, photo_id: PHOTO, motion: 'sleep', consent: true, secs: 8 }, A); const F8 = r.j.job?.id;
+    check('studio: 8 s video takes 240', r.s === 200 && r.j.job?.secs === 8, r.j);
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: 8 s charged 240', r.j.paid.balance === 110, r.j.paid.balance);
+    job = null;
+    for (let n = 0; n < 6 && job?.status !== 'failed'; n++) { await sleep(4500); job = (await api('GET', '/api/studio/jobs/' + F8, undefined, A)).j.job; }
+    r = await api('GET', '/api/studio?baby_id=' + BABY, undefined, A); check('studio: failed 8 s video gives 240 back', job?.status === 'failed' && r.j.paid.balance === 350, [job?.status, r.j.paid.balance]);
+    r = await api('GET', '/api/credits', undefined, A); check('credits: ledger names the length', r.j.ledger.some((x) => x.kind === 'refund' && x.delta === 240) && r.j.ledger.some((x) => x.delta === -240 && x.memo?.includes('8초')), r.j.ledger.slice(0, 3));
     r = await api('GET', '/api/credits', undefined, A); check('credits: ledger shows charge, use and refund', ['charge', 'use', 'refund'].every((k) => r.j.ledger.some((x) => x.kind === k)) && r.j.ledger[0].balance_after === 350, r.j.ledger);
     r = await api('DELETE', '/api/studio/jobs/' + J, undefined, A); check('studio: delete', r.s === 200, r.j);
     // 무료 영상: cheapest model, no credits, once a day per family; a failed one does not use up the day

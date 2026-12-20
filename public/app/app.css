@@ -1002,3 +1002,23 @@ button.studio-ref.add { border: 2px dashed var(--line, #dfe8e4); background: tra
 .talk-status:empty { display: none; }
 .talk-composer input { border: 0; box-shadow: none !important; background: transparent; min-height: 44px; }
 .talk-credit { font-size: 11px; margin: 6px 4px 0; }
+
+/* AI 영상: length choice, tap-to-view clips, full-screen viewer */
+.studio-lengths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.studio-len { min-height: 60px; border: 1.5px solid var(--line); border-radius: 14px; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: inherit; color: var(--ink); cursor: pointer; }
+.studio-len b { font-size: 17px; }
+.studio-len small { font-size: 12px; color: var(--ink-2); }
+.studio-len.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.studio-play { position: relative; flex: none; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 12px; }
+.studio-play .studio-video.small { pointer-events: none; }
+.studio-play-i { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(0, 0, 0, .5); color: #fff; font-size: 17px; line-height: 44px; text-align: center; padding-left: 3px; }
+.studio-secs { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: 8px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-weight: 600; }
+.sheet.sheet-viewer { animation: fade .15s; max-width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; background: #000; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 12px); }
+.sheet-viewer .grab { display: none; }
+.sheet-viewer .sheet-h { background: #000; top: 0; }
+.sheet-viewer .sheet-h h3 { color: #fff; font-size: 18px; margin-bottom: 10px; }
+.sheet-viewer .sheet-x { width: 48px; height: 48px; background: rgba(255, 255, 255, .16); color: #fff; font-size: 20px; }
+.viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.viewer-video { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; border-radius: 10px; }
+.sheet.sheet-viewer .actions.viewer-actions { position: static; margin: 12px 0 0; padding: 0; background: none; }
+.sheet-viewer .viewer-actions .btn { min-height: 56px; }

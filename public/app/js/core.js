@@ -235,7 +235,7 @@ export function sheet(title, content, opts = {}) {
   const esc = (e) => { if (e.key === 'Escape' && openSheets[openSheets.length - 1] === rec) close(); };
   const body = typeof content === 'function' ? content(() => close()) : content;
   const x = h('button', { type: 'button', class: 'sheet-x', 'aria-label': '닫기', onclick: () => close() }, '✕');
-  bg.append(h('div', { class: 'sheet', role: 'dialog', 'aria-label': title || '창' }, h('div', { class: 'grab' }),
+  bg.append(h('div', { class: 'sheet' + (opts.cls ? ' ' + opts.cls : ''), role: 'dialog', 'aria-label': title || '창' }, h('div', { class: 'grab' }),
     h('div', { class: 'sheet-h' }, title ? h('h3', null, title) : h('span'), x), body));
   bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
   document.addEventListener('keydown', esc);

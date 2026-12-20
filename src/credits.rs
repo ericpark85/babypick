@@ -20,9 +20,12 @@ pub const PACKS: [(&str, i64, i64, i64); 3] = [
 ];
 
 /// (key, name shown to people, credits per use, provider cost per use in USD)
-pub const FEATURES: [(&str, &str, i64, f64); 2] = [
-    // Seedance 1.0 Pro, 720p, 5 s: about 108k tokens x $2.5 per million = $0.27 (counted at $0.35 to be safe)
+pub const FEATURES: [(&str, &str, i64, f64); 4] = [
+    // Seedance 1.0 Pro, 720p: about 21.6k tokens a second x $2.5 per million = $0.054/s (counted at $0.07/s to be
+    // safe). 30 credits a second: 5 s = 150, 8 s = 240, 12 s = 360.
     ("studio_video", "AI 영상 · 크레딧 영상 (5초)", 150, 0.35),
+    ("studio_video_8", "AI 영상 · 크레딧 영상 (8초)", 240, 0.56),
+    ("studio_video_12", "AI 영상 · 크레딧 영상 (12초)", 360, 0.84),
     // Seedream 4.x image edit, one 2K picture: $0.03–0.04 (counted at the higher price)
     ("studio_image", "AI 이미지 (사진 1장)", 30, 0.04),
 ];

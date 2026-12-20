@@ -18,6 +18,27 @@ let W = 720, H = 1280; // the frame of the video being made (set by render)
 const FPS = 30;
 const FRAMES = { portrait: [720, 1280], landscape: [1280, 720], square: [960, 960] };
 const SHAPES = [['auto', '사진에 맞춤'], ['portrait', '세로'], ['landscape', '가로'], ['square', '정사각']];
+/** A video big enough to watch: fills the screen, big buttons for 전체화면 / 저장 / 닫기 (back key closes it too). */
+export function openViewer(src, { title = '', name = '' } = {}) {
+  sheet(title, (close) => {
+    const v = h('video', { class: 'viewer-video', src, controls: true, playsinline: true, autoplay: true, loop: true });
+    const full = async () => {
+      try {
+        if (v.requestFullscreen) await v.requestFullscreen();
+        else if (v.webkitRequestFullscreen) v.webkitRequestFullscreen();
+        else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen(); // iPhone
+        // a wide video turns the phone sideways where the browser allows it
+        if (v.videoWidth > v.videoHeight) await screen.orientation?.lock?.('landscape').catch(() => {});
+      } catch { v.webkitEnterFullscreen?.(); }
+    };
+    return h('div', { class: 'viewer' }, v,
+      h('div', { class: 'actions viewer-actions' },
+        h('button', { type: 'button', class: 'btn', onclick: full }, '전체화면'),
+        name ? h('a', { class: 'btn', href: src, download: name }, '저장') : null,
+        h('button', { type: 'button', class: 'btn primary', onclick: () => close() }, '닫기')));
+  }, { cls: 'sheet-viewer', onClose: () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); } });
+}
+
 /** The frame for these pictures: the shape most of them have (a photo within 15% of square counts as square). */
 export function frameFor(dims, pick = 'auto') {
   if (FRAMES[pick]) return pick;
@@ -389,7 +410,8 @@ export async function studio(el, route) {
         const file = new File([blob], name, { type: blob.type });
         clear(out).append(h('div', { class: 'card studio-result', style: { marginTop: '12px' } },
           h('video', { class: 'studio-video', src: url, controls: true, playsinline: true, autoplay: true, muted: true }),
-          h('div', { class: 'row', style: { gap: '8px', marginTop: '10px' } },
+          h('button', { type: 'button', class: 'btn block', style: { marginTop: '10px' }, onclick: () => openViewer(url, { title: titleIn.value.trim() || `${b.name} 영상`, name }) }, '크게 보기'),
+          h('div', { class: 'row', style: { gap: '8px', marginTop: '8px' } },
             h('a', { class: 'btn primary grow', href: url, download: name }, '휴대폰에 저장'),
             navigator.canShare?.({ files: [file] }) ? h('button', { class: 'btn grow', onclick: () => navigator.share({ files: [file], title: titleIn.value.trim() || `${b.name} 영상` }).catch(() => {}) }, '공유하기') : null),
           ext === 'webm' ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '8px 0 0' } }, '이 휴대폰은 WebM 형식으로 저장돼요. 아이폰에서는 재생되지 않을 수 있어요.') : null));
@@ -445,11 +467,15 @@ export async function studio(el, route) {
   // ---- AI 영상 (무료 · 크레딧): one or more photos, a template or the parent's own words -----------------------
   const jobsBox = h('div', { class: 'list' });
   const paidBox = h('div');
-  const vid = { photos: [], mode: 'template', tpl: 'smile', prompt: '', agreed: false };
+  const vid = { photos: [], mode: 'template', tpl: 'smile', prompt: '', agreed: false, secs: 5 };
   const V_EXAMPLES = ['비눗방울이 날아다니고 아기가 신기하게 바라봐요', '꽃잎이 흩날리는 공원에서 방긋 웃어요', '카메라를 보고 손을 흔들어요', '엄마 품에서 살며시 잠들어요', '눈 내리는 창가에서 두리번거려요'];
 
   function clipThumb(j) {
-    return j.status === 'done' ? h('video', { class: 'studio-video small', src: j.video, controls: true, playsinline: true, preload: 'metadata' }) : h('img', { class: 'studio-thumb', src: j.photo, alt: '' });
+    if (j.status !== 'done') return h('img', { class: 'studio-thumb', src: j.photo, alt: '' });
+    // the whole picture is the button: a tap opens it big (tiny native controls were too hard to hit)
+    return h('button', { type: 'button', class: 'studio-play', 'aria-label': '영상 크게 보기', onclick: () => openViewer(j.video, { title: j.motion_label || 'AI 영상', name: `${b.name}-${j.motion}.mp4` }) },
+      h('video', { class: 'studio-video small', src: j.video + '#t=0.5', muted: true, playsinline: true, preload: 'metadata' }),
+      h('span', { class: 'studio-play-i' }, '▶'), j.secs ? h('span', { class: 'studio-secs' }, `${j.secs}초`) : null);
   }
   async function removeJobs(list, ask) {
     if (ask && !(await confirmSheet('영상 삭제', `${list.length > 1 ? `영상 ${list.length}개를` : '이 영상을'} 지울까요? 지우면 되돌릴 수 없어요. 쓴 크레딧은 돌아오지 않아요.`, '삭제', true))) return;
@@ -532,10 +558,13 @@ export async function studio(el, route) {
     const free = st.vtab === 'free';
     const max = (st.info.max_photos || {})[free ? 'free' : 'paid'] || (free ? 3 : 5);
     if (vid.photos.length > max) { vid.photos = vid.photos.slice(0, max); toast(`${free ? '무료 영상' : '크레딧 영상'}은 사진 ${max}장까지예요. 앞의 ${max}장만 남겼어요.`); }
-    const n = Math.max(1, vid.photos.length), cost = p.cost ?? 150, total = cost * n;
+    const lengths = p.lengths?.length ? p.lengths : [{ secs: 5, cost: p.cost ?? 150 }];
+    if (!lengths.some((l) => l.secs === vid.secs)) vid.secs = lengths[0].secs;
+    const secs = free ? 5 : vid.secs;
+    const n = Math.max(1, vid.photos.length), cost = free ? 0 : lengths.find((l) => l.secs === secs).cost, total = cost * n;
     const head = free
       ? h('p', { class: 'studio-lead' }, `${b.name} 사진을 AI가 5초 영상으로 움직여요. 여러 장을 고르면 장마다 5초씩 만들어 한 편으로 이어 붙일 수 있어요. 하루 한 번, 사진 ${max}장까지 무료예요.`)
-      : h('p', { class: 'studio-lead' }, `무료보다 한 단계 위 모델로 더 선명하게(720p), 움직임도 더 자연스럽게 만들어요. 사진 한 장에 ${cost} 크레딧(최대 ${max}장), 만들지 못한 장은 돌려드려요.`);
+      : h('p', { class: 'studio-lead' }, `무료보다 한 단계 위 모델로 더 선명하게(720p), 움직임도 더 자연스럽게 만들어요. 길이는 5초·8초·12초 중에 고르고, 길수록 크레딧이 더 들어요(사진 최대 ${max}장). 만들지 못한 장은 돌려드려요.`);
     if (st.info.down) { clear(paidBox).append(head, downCard()); return; }
     const enabled = free ? fr.enabled : p.enabled;
     if (!enabled) { clear(paidBox).append(head, h('div', { class: 'card' }, h('b', null, '준비 중이에요'), h('p', { class: 'muted', style: { margin: '6px 0 0' } }, '곧 열어요.'))); return; }
@@ -591,17 +620,22 @@ export async function studio(el, route) {
       h('p', { class: 'muted', style: { fontSize: '12.5px', margin: '0 0 8px' } }, '얼굴이 잘 보이는 사진일수록 자연스러워요. 고른 순서대로 이어져요.'),
       photos,
       h('div', { class: 'studio-step' }, h('i', null, '2'), h('b', null, '어떻게 만들까요')), modeSeg, h('div', { class: 'studio-mode-body' }, modeBody),
+      free ? null : h('div', { class: 'studio-step' }, h('i', null, '3'), h('b', null, '영상 길이')),
+      free ? null : h('div', { class: 'studio-lengths', role: 'radiogroup', 'aria-label': '영상 길이' }, ...lengths.map((l) => h('button', {
+        type: 'button', role: 'radio', 'aria-checked': String(secs === l.secs), class: 'studio-len' + (secs === l.secs ? ' on' : ''), onclick: () => { vid.secs = l.secs; drawPaid(); },
+      }, h('b', null, `${l.secs}초`), h('small', null, `${l.cost.toLocaleString('ko-KR')} 크레딧`)))),
+      free ? null : h('p', { class: 'muted', style: { fontSize: '12px', margin: '6px 0 0' } }, vid.photos.length > 1 ? `사진마다 ${secs}초씩, 한 편으로 이으면 약 ${secs * vid.photos.length}초예요.` : '사진 한 장당 길이예요. 여러 장이면 이어 붙여 더 긴 영상이 돼요.'),
       h('label', { class: 'studio-consent', for: 'studio-consent' }, consent,
         h('span', null, '영상을 만들기 위해 고른 사진을 외부 영상 서비스(BytePlus Seedance, 싱가포르)로 보내는 데 보호자로서 동의해요. 다른 사람이 나온 사진은 그 사람도 동의한 사진만 써 주세요. 만든 영상에는 AI로 만든 영상이라는 표시가 들어가요.')),
       h('button', { class: 'btn primary block studio-cta', onclick: busy(async () => {
-        if (!free && !has) { location.hash = '#credits'; throw new Error(`크레딧이 부족해요. 사진 ${n}장이면 ${total} 크레딧이 필요해요.`); }
+        if (!free && !has) { location.hash = '#credits'; throw new Error(`크레딧이 부족해요. ${secs}초 영상 ${n}개면 ${total} 크레딧이 필요해요.`); }
         if (!vid.photos.length) throw new Error('사진을 한 장 이상 골라 주세요.');
         if (vid.mode === 'prompt' && vid.prompt.trim().length < 2) throw new Error('어떤 영상으로 만들지 적어 주세요.');
         if (!consent.checked) throw new Error('사진을 보내는 데 동의해 주세요.');
         let r;
         try {
           r = await withWait('영상 만들기를 시작하는 중', async () => api('/api/studio/jobs', { body: {
-            baby_id: b.id, photo_ids: vid.photos.map((x) => x.id), mode: vid.mode, template: vid.tpl, prompt: vid.mode === 'prompt' ? vid.prompt.trim() : '', consent: true, tier: free ? 'free' : 'paid',
+            baby_id: b.id, photo_ids: vid.photos.map((x) => x.id), mode: vid.mode, template: vid.tpl, prompt: vid.mode === 'prompt' ? vid.prompt.trim() : '', consent: true, tier: free ? 'free' : 'paid', secs,
           } }), { sub: vid.photos.length > 1 ? `사진 ${vid.photos.length}장을 차례로 보내고 있어요.` : '사진을 보내고 있어요.' });
         } catch (e) { if (e.status === 429 || e.status === 402) await reloadInfo(); throw e; }
         if (!r) return;

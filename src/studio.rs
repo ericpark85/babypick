@@ -98,7 +98,7 @@ fn out(cx: &Cx, r: &Value) -> Value {
         "photo": media::url(cx, &s(r, "photo_id")),
         "video": if done && kind_of(r) == "video" { Value::String(video_url(cx, &id)) } else { Value::Null },
         "image": if done && kind_of(r) == "image" { Value::String(video_url(cx, &id)) } else { Value::Null },
-        "kind": kind_of(r), "label": r.get("label"), "prompt": r.get("prompt"),
+        "kind": kind_of(r), "label": r.get("label"), "prompt": r.get("prompt"), "secs": i(r, "secs").max(if kind_of(r) == "video" { 5 } else { 0 }),
         "mime": r.get("mime"), "size": r.get("size"),
     })
 }
@@ -117,7 +117,7 @@ pub async fn get(cx: &Cx, u: &User, q: Value) -> R<Response> {
     let rows = db::all(&cx.db, "SELECT * FROM studio_jobs WHERE baby_id = ?1 ORDER BY created_at DESC LIMIT 80", a![s(&bb, "id")]).await?;
     ok(json!({
         "down": auth_down(cx).await,
-        "paid": { "enabled": key(cx).is_some(), "balance": credits::balance(cx, &fid).await?, "cost": credits::cost("studio_video"), "image_cost": credits::cost("studio_image"), "helper": u.is_helper(), "pay": credits::pay_on(cx) },
+        "paid": { "enabled": key(cx).is_some(), "balance": credits::balance(cx, &fid).await?, "cost": credits::cost("studio_video"), "lengths": LENGTHS.iter().map(|l| json!({ "secs": l.0, "cost": credits::cost(l.1) })).collect::<Vec<_>>(), "image_cost": credits::cost("studio_image"), "helper": u.is_helper(), "pay": credits::pay_on(cx) },
         "free": { "enabled": key(cx).is_some() && per_day > 0, "per_day": per_day, "left": (per_day - used).max(0), "next_at": next },
         "motions": MOTIONS.iter().map(|m| json!({ "key": m.0, "label": m.1 })).collect::<Vec<_>>(),
         "templates": TEMPLATES.iter().map(|m| json!({ "key": m.0, "label": m.1, "hint": m.2, "style": m.4 })).collect::<Vec<_>>(),
@@ -178,6 +178,12 @@ const KEEP_V: &str = "Keep every face, identity and expression exactly as in the
 fn template(key: &str) -> Option<(&'static str, &'static str, &'static str, &'static [&'static str], &'static str)> {
     TEMPLATES.iter().copied().find(|t| t.0 == key)
 }
+/// Lengths a 크레딧 영상 can have (seconds; Seedance 1.0 Pro takes 2..12), and the credit feature for each.
+pub const LENGTHS: [(i64, &str); 3] = [(5, "studio_video"), (8, "studio_video_8"), (12, "studio_video_12")];
+pub fn length_feature(secs: i64) -> Option<&'static str> {
+    LENGTHS.iter().find(|l| l.0 == secs).map(|l| l.1)
+}
+
 /// How many photos one request may take (free / credits).
 fn max_photos(cx: &Cx, free: bool) -> usize {
     let (k, d) = if free { ("STUDIO_FREE_PHOTOS", 3) } else { ("STUDIO_MAX_PHOTOS", 5) };
@@ -232,6 +238,9 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
         return Err(bad(&format!("{}은 사진 {max}장까지 넣을 수 있어요.", if free { "무료 영상" } else { "크레딧 영상" })));
     }
     let n = pids.len() as i64;
+    // length: free videos are always 5 s; a 크레딧 영상 is 5, 8 or 12 s and costs by its length
+    let secs = if free { 5 } else { body.get("secs").and_then(|x| x.as_i64()).unwrap_or(5) };
+    let feat = length_feature(secs).ok_or_else(|| bad("영상 길이는 5초, 8초, 12초 중에서 골라 주세요."))?;
     // what moves: a template, the parent's own words, or (older clients) one fixed motion
     let tkey = s(&body, "template");
     let (tpl, label, prompts): (String, String, Vec<String>) = if s(&body, "mode") == "prompt" {
@@ -252,9 +261,9 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     if free && free_used(cx, &fid).await? >= free_per_day(cx) {
         return Err(AppErr::Http(429, "오늘 무료 영상은 이미 만들었어요. 내일 다시 만들 수 있어요. 지금 더 만들려면 크레딧 영상으로 만들어 보세요.".into()));
     }
-    let cost = credits::cost("studio_video");
+    let cost = credits::cost(feat);
     if !free && credits::balance(cx, &fid).await? < cost * n {
-        return Err(AppErr::Http(402, format!("크레딧이 부족해요. 사진 {n}장이면 {} 크레딧이 필요해요.", cost * n)));
+        return Err(AppErr::Http(402, format!("크레딧이 부족해요. {secs}초 영상 {n}개면 {} 크레딧이 필요해요.", cost * n)));
     }
     let (all_key, all_max) = if free { ("studio:free", free_all) } else { ("studio:all", daily) };
     // one request counts once per user, each clip once against the overall daily cap
@@ -289,7 +298,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     for (seq, (pid, img, mime)) in photos.into_iter().enumerate() {
         let id = uid();
         // take the credits (atomically); they come back if the provider refuses or the video fails
-        let spent = if free { 0 } else { credits::spend(cx, &fid, &u.id, "studio_video", &id).await? };
+        let spent = if free { 0 } else { credits::spend(cx, &fid, &u.id, feat, &id).await? };
         let text = format!("{} {KEEP_V}", prompts[seq % prompts.len()]);
         let req = json!({
             "model": model,
@@ -297,7 +306,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
                 { "type": "text", "text": text },
                 { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", b64(&img)) } }
             ],
-            "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": 5, "watermark": true,
+            "resolution": if free { "480p" } else { "720p" }, "ratio": "adaptive", "duration": secs, "watermark": true,
             "safety_identifier": safety,
         });
         let (st, v) = crate::net::json(Method::Post, &format!("{}/contents/generations/tasks", base(cx)), &[("authorization", &auth)], Some(&req)).await?;
@@ -309,7 +318,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
             let code = v.pointer("/error/code").and_then(|x| x.as_str()).unwrap_or("").to_string();
             db::audit(&cx.db, &u.id, "studio.create_failed", &id, &format!("{st} {}", clip(&code, 120))).await?;
             if spent > 0 {
-                credits::add(cx, &fid, &u.id, spent, "refund", "studio_video", &id, "AI 영상 요청 실패로 돌려받음").await?;
+                credits::add(cx, &fid, &u.id, spent, "refund", feat, &id, "AI 영상 요청 실패로 돌려받음").await?;
             }
             let back = if spent > 0 { " 크레딧은 돌려드렸어요." } else { "" };
             let which = if n > 1 { format!("{}번째 사진으로는 ", seq + 1) } else { "이 사진으로는 ".into() };
@@ -333,9 +342,9 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
         let t = now();
         db::run(
             &cx.db,
-            "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at, kind, label, prompt, grp, seq, tpl)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8,'video',?10,?11,?12,?13,?14)",
-            a![id.clone(), fid.clone(), s(&bb, "id"), u.id.clone(), pid, tpl.clone(), task, t, spent, if free { "free" } else { "hd" }, label.clone(), grp.clone(), seq as i64, tpl.clone()],
+            "INSERT INTO studio_jobs (id, family_id, baby_id, created_by, photo_id, motion, task_id, status, credit, created_at, updated_at, kind, label, prompt, grp, seq, tpl, secs)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,'running',?9,?8,?8,'video',?10,?11,?12,?13,?14,?15)",
+            a![id.clone(), fid.clone(), s(&bb, "id"), u.id.clone(), pid, tpl.clone(), task, t, spent, if free { "free" } else { "hd" }, label.clone(), grp.clone(), seq as i64, tpl.clone(), secs],
         )
         .await?;
         made.push(id);
@@ -343,7 +352,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
     if made.is_empty() {
         return Err(AppErr::Http(502, last_err.unwrap_or_else(|| "영상 서비스가 요청을 받지 못했어요. 잠시 후 다시 해 주세요.".into())));
     }
-    db::audit(&cx.db, &u.id, if free { "studio.create_free" } else { "studio.create" }, &grp, &format!("{tpl} x{}", made.len())).await?;
+    db::audit(&cx.db, &u.id, if free { "studio.create_free" } else { "studio.create" }, &grp, &format!("{tpl} {secs}s x{}", made.len())).await?;
     let mut jobs = vec![];
     for id in &made {
         jobs.push(out(cx, &mine(cx, u, id).await?));
@@ -357,14 +366,15 @@ async fn mine(cx: &Cx, u: &User, id: &str) -> R<Value> {
 
 async fn fail_job(cx: &Cx, id: &str, msg: &str) -> R<()> {
     // the credits go back exactly once: only the statement that moves `credit` from its old value to 0 refunds
-    let old = db::one(&cx.db, "SELECT family_id, created_by, credit, kind FROM studio_jobs WHERE id = ?1", a![id]).await?;
+    let old = db::one(&cx.db, "SELECT family_id, created_by, credit, kind, secs FROM studio_jobs WHERE id = ?1", a![id]).await?;
+    let old_row = old.clone().unwrap_or_else(|| json!({}));
     let (fid, by, n, kind) = old.map(|r| (s(&r, "family_id"), s(&r, "created_by"), i(&r, "credit"), kind_of(&r))).unwrap_or_default();
     // a free video took no credits, so its message must not promise any back
     let msg = if n > 0 { msg.to_string() } else { msg.replace(" 크레딧은 돌려드렸어요.", "") };
     let msg = msg.as_str();
     let won = db::one(&cx.db, "UPDATE studio_jobs SET status = 'failed', error = ?1, credit = 0, updated_at = ?2 WHERE id = ?3 AND credit = ?4 RETURNING id", a![msg, now(), id, n]).await?;
     if won.is_some() && n > 0 {
-        let (feat, memo) = if kind == "image" { ("studio_image", "AI 이미지를 만들지 못해 돌려받음") } else { ("studio_video", "움직이는 사진을 만들지 못해 돌려받음") };
+        let (feat, memo) = if kind == "image" { ("studio_image", "AI 이미지를 만들지 못해 돌려받음") } else { (if i(&old_row, "secs") == 12 { "studio_video_12" } else if i(&old_row, "secs") == 8 { "studio_video_8" } else { "studio_video" }, "움직이는 사진을 만들지 못해 돌려받음") };
         credits::add(cx, &fid, &by, n, "refund", feat, id, memo).await?;
     } else if won.is_none() {
         db::run(&cx.db, "UPDATE studio_jobs SET status = 'failed', error = ?1, updated_at = ?2 WHERE id = ?3", a![msg, now(), id]).await?;
