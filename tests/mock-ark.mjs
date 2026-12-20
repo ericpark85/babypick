@@ -45,7 +45,7 @@ http.createServer((req, res) => {
       const id = 'cgt-mock-' + (tasks.size + 1);
       tasks.set(id, { polls: 0, fail: /sleeping/.test(j.content[0].text) });
       taskLog.push({ id, model: j.model, resolution: j.resolution, audio: 'generate_audio' in j });
-      console.log('create', id, j.model, j.resolution, Math.round(img.length / 1024) + 'KB');
+      console.log('create', id, j.model, j.resolution, Math.round(img.length / 1024) + 'KB', JSON.stringify(j.content[0].text || ''));
       return send(200, { id });
     }
     // Seedream stand-in: answers right away with the main photo; a prompt saying 'fail-me' is refused like a

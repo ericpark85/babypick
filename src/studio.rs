@@ -185,16 +185,26 @@ fn max_photos(cx: &Cx, free: bool) -> usize {
 }
 
 /// The parent's own words -> one short English motion instruction for the video model ("REFUSE" when unsafe).
-async fn video_prompt(cx: &Cx, text: &str) -> R<String> {
-    let sys = "Rewrite the parent's wish for a short video made from a family photo as one concrete English instruction for an image-to-video model: what moves, how, and the camera. Keep it gentle and natural, at most 60 words. Output only the instruction, no quotes. If the wish is unsafe, violent or sexual, or asks to change who the people are, output exactly: REFUSE";
-    let t = match crate::ai::chat(cx, "studio_prompt", sys, vec![json!({ "role": "user", "content": text })], 160, false).await {
-        Ok(t) if !t.trim().is_empty() && t.trim().len() < 600 => t.trim().trim_matches('"').to_string(),
+// Everyday and playful wishes (food flying around, catching and eating it, bubbles, animals, snow, toys…) are
+// what parents ask for: an earlier, vaguer rule made the model refuse "밥이 날아다니고 잡아서 입에 넣는" scenes.
+// Only sexual content, violence or injury, real danger, or changing who the people are is refused, and only an
+// answer that is exactly REFUSE counts.
+async fn video_prompt(cx: &Cx, u: &User, text: &str) -> R<String> {
+    let sys = "You turn a parent's wish (often Korean) for a short, cheerful family video made from their photo into one concrete English instruction for an image-to-video model: what moves, how, the expressions, and the camera. Playful, magical or funny everyday scenes are welcome and normal: food or toys floating and flying around, children reaching for, catching and eating food, bubbles, snow, petals, balloons, animals, dancing, laughing, outings. Keep the people looking like themselves and keep it gentle, at most 60 words. Output only the instruction, no quotes, no explanation. Only if the wish is sexual, shows violence or injury, puts a child in real danger, or asks to change who the people are, output exactly the single word REFUSE.";
+    let out = match crate::ai::chat(cx, "studio_prompt", sys, vec![json!({ "role": "user", "content": text })], 200, false).await {
+        Ok(t) if !t.trim().is_empty() && t.trim().len() < 800 => t.trim().trim_matches('"').trim().to_string(),
         _ => text.to_string(),
     };
-    if t.contains("REFUSE") {
+    let refused = out.trim_end_matches('.').trim().eq_ignore_ascii_case("REFUSE");
+    if refused {
+        let _ = db::audit(&cx.db, &u.id, "studio.prompt_refused", "", &clip(text, 120)).await;
         return Err(bad("이 내용으로는 영상을 만들 수 없어요. 다른 장면으로 적어 주세요."));
     }
-    Ok(t)
+    // a model that explains instead of rewriting: keep the parent's own words rather than a refusal note
+    if out.contains("REFUSE") || out.to_lowercase().starts_with("i can") || out.to_lowercase().starts_with("i'm sorry") {
+        return Ok(text.to_string());
+    }
+    Ok(out)
 }
 
 pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
@@ -229,7 +239,7 @@ pub async fn create(cx: &Cx, u: &User, body: Value) -> R<Response> {
         if p.chars().count() < 2 {
             return Err(bad("어떤 영상으로 만들지 적어 주세요."));
         }
-        let en = video_prompt(cx, &p).await?;
+        let en = video_prompt(cx, u, &p).await?;
         ("prompt".into(), p, vec![en])
     } else if let Some(t) = template(&tkey) {
         (t.0.into(), t.1.into(), t.3.iter().map(|x| x.to_string()).collect())
