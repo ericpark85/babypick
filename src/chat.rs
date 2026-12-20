@@ -596,6 +596,24 @@ pub async fn delete_session(cx: &Cx, u: &User, sid: &str) -> R<Response> {
     ok(json!({ "ok": true }))
 }
 
+/// Speech to text only (no chat): a record sheet's 음성 입력 turns what the parent said into words, and the sheet
+/// reads the amount out of them on the phone.
+pub async fn stt(cx: &Cx, u: &User, body: Value) -> R<Response> {
+    if !db::rate_ok(&cx.db, &format!("stt:{}", u.id), 60, HOUR).await? {
+        return Err(too_many());
+    }
+    let aid = need(&body, "audio_id", "음성")?;
+    let (audio, mime) = media::load(cx, u, &aid).await?;
+    if !mime.starts_with("audio/") {
+        return Err(bad("음성 파일이 아니에요."));
+    }
+    let text = ai::stt(cx, &audio).await?;
+    if text.is_empty() {
+        return Err(bad("음성을 알아듣지 못했어요. 조금 더 가까이에서 말해 주세요."));
+    }
+    ok(json!({ "text": clip(&text, 300) }))
+}
+
 pub async fn tts(cx: &Cx, u: &User, body: Value) -> R<Response> {
     if !db::rate_ok(&cx.db, &format!("tts:{}", u.id), 60, HOUR).await? {
         return Err(too_many());

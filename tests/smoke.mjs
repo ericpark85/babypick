@@ -67,6 +67,7 @@ r = await api('GET', '/api/foods?baby_id=' + BABY, undefined, A); check('foods r
 r = await api('POST', '/api/media', { data: PNG, mime: 'image/png', kind: 'photo' }, H);
 r = await api('POST', '/api/scan', { image_id: r.j.id }, A); check("scan refuses someone else's photo", r.s === 403 || r.s === 404, r);
 r = await api('POST', '/api/scan', {}, A); check('scan needs a photo', r.s === 400, r.j);
+r = await api('POST', '/api/voice/stt', { audio_id: PHOTO }, A); check('voice: speech-to-text refuses a photo', r.s === 400, r.j);
 r = await api('POST', '/api/scan', { image_id: PHOTO, kind: 'bottle' }, A); check('scan: own photo read or model-off message', r.s === 200 ? r.j.category === 'FEEDING' : (r.s === 503 && /AI베베/.test(r.j.error || r.j.message || '')), r);
 r = await api('PATCH', '/api/babies/' + TWIN, { archive: true }, A); check('archive twin', r.s === 200, r.j);
 r = await api('PATCH', '/api/me', { current_baby_id: BABY }, A);

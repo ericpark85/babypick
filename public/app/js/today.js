@@ -1,5 +1,5 @@
 // "오늘" — summary tiles, quick-record buttons, today's timeline, upcoming schedules; plus the full log list.
-import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, choosePhoto, uploadImage, babyAvatar, withWait } from './core.js';
+import { S, api, h, clear, toast, fail, busy, field, sheet, seg, saveLog, on, emit, ago, hm, hm24, md, dday, dur, kstDate, kstMs, CAT_LABEL, catIcon, icon, queue, confirmSheet, choosePhoto, uploadImage, uploadAudio, babyAvatar, withWait } from './core.js';
 import { needBaby, render, loadMe } from './main.js';
 
 const todayStart = () => kstMs(kstDate());
@@ -368,12 +368,13 @@ function undoToast(msg, id, reload) {
 }
 
 // "언제": 지금 is already chosen; the clock only appears when you pick 직접
-function timePicker() {
-  const st = { at: Date.now() };
+function timePicker(at0) {
+  const st = { at: at0 || Date.now() };
   const inp = h('input', { type: 'time', value: hm24(st.at), style: { width: '150px', display: 'none', marginTop: '8px' }, 'aria-label': '시각' });
   inp.onchange = () => { const [hh, mm] = inp.value.split(':'); let t = kstMs(kstDate(), `${hh}:${mm}`); if (t > Date.now() + 60000) t -= 86400e3; st.at = t; };
   const chips = h('div', { class: 'filters', style: { paddingBottom: 0 } });
-  let cur = 0;
+  let cur = at0 && at0 < Date.now() - 90000 ? -1 : 0;
+  if (cur === -1) inp.style.display = 'block';
   const draw = () => clear(chips).append(...[[0, '지금'], [10, '10분 전'], [30, '30분 전'], [60, '1시간 전'], [-1, '직접']].map(([m, l]) =>
     h('button', { type: 'button', class: cur === m ? 'on' : '', onclick: () => {
       cur = m;
@@ -546,30 +547,127 @@ export function feedSheet(kind, reload, redraw, pre) {
   });
 }
 
+// 분유·유축 양: three simple ways in — 직접 입력 (the amount picker), 사진 (the bottle's marks are read) or 음성
+// ("분유 120 먹었어"). 사진 and 음성 end on one confirm card; the picker only shows in 직접 입력 (or 고치기).
+const IN_MODES = [['direct', '직접 입력'], ['photo', '사진으로'], ['voice', '음성으로']];
 function mlBody(k, close, reload, pre) {
   const pump = k === 'pump';
-  const go = cta('', async () => {
-    if (!am.v) throw new Error('양을 골라 주세요.');
-    remember(pump ? 'PUMP' : 'FEED', { ml: am.v });
-    await submitLog(close, reload, pump ? 'PUMP' : 'FEEDING', pump ? { ml: am.v } : { kind: st.k, ml: am.v }, tp.at, ph.extra(ph.r0 != null && ph.r0 !== am.v));
-  });
-  const st = { k: pre?.value?.kind === 'breast_bottle' ? 'breast_bottle' : 'formula' };
-  const kindBox = h('div');
-  const drawKind = () => clear(kindBox).append(seg([['formula', '분유'], ['breast_bottle', '유축한 모유']], st.k, (v) => (st.k = v)));
-  drawKind();
-  const ph = photoInput('bottle', (r) => {
-    if (r.value?.ml) { am.v = r.value.ml; am.refresh(); ph.r0 = r.value.ml; }
-    if (!pump && r.value?.kind) { st.k = r.value.kind; drawKind(); }
-    return `${r.value?.ml}ml`;
-  });
-  const am = amountPicker(lastValue(pump ? 'PUMP' : 'FEED', 'ml', pump ? 100 : 120), 10, pump ? [60, 100, 150, 200] : [60, 90, 120, 150, 180], 'ml', 400,
-    { label: pump ? '유축한 양' : '먹은 양', onChange: (v) => go.set(`${v}ml ${pump ? '유축' : '수유'} 기록하기`) });
-  const tp = timePicker();
-  if (pre) setTimeout(() => ph.show(pre));
-  return h('div', { style: { marginTop: '12px' } },
-    pump ? null : ph.el,
-    pump ? null : h('div', { class: 'field', style: { marginBottom: '6px' } }, h('span', null, '젖병에 담은 것'), kindBox),
-    am.el, tp.el, go.el);
+  const memKey = pump ? 'PUMP' : 'FEED';
+  const v = { ml: lastValue(memKey, 'ml', pump ? 100 : 120), k: pre?.value?.kind === 'breast_bottle' ? 'breast_bottle' : 'formula', at: Date.now(), extra: {}, read: null };
+  const st = { mode: pre ? 'photo' : lastValue('FEEDIN', 'm', 'direct') };
+  const tabs = h('div', { class: 'in-modes', role: 'tablist' });
+  const body = h('div');
+  const save = async (ml, kind, at, extra) => {
+    if (!ml) throw new Error('양을 골라 주세요.');
+    remember(memKey, { ml });
+    await submitLog(close, reload, pump ? 'PUMP' : 'FEEDING', pump ? { ml } : { kind, ml }, at, extra);
+  };
+  const setMode = (m) => {
+    st.mode = m; remember('FEEDIN', { m });
+    clear(tabs).append(...IN_MODES.map(([key, l]) => h('button', { type: 'button', role: 'tab', class: key === m ? 'on' : '', 'aria-selected': String(key === m), onclick: () => setMode(key) },
+      icon(key === 'direct' ? 'note' : key === 'photo' ? 'cam' : 'mic'), h('span', null, l))));
+    clear(body).append(m === 'direct' ? direct() : m === 'photo' ? photo() : voiceIn());
+  };
+  // 직접 입력: the original picker form
+  const direct = () => {
+    const go = cta('', () => save(am.v, v.k, tp.at, v.read ? { ...v.extra, ai_corrected: v.read.ml !== am.v || v.read.k !== v.k } : {}));
+    const kindBox = h('div');
+    const drawKind = () => clear(kindBox).append(seg([['formula', '분유'], ['breast_bottle', '유축한 모유']], v.k, (x) => (v.k = x)));
+    drawKind();
+    const am = amountPicker(v.ml, 10, pump ? [60, 100, 150, 200] : [60, 90, 120, 150, 180], 'ml', 400,
+      { label: pump ? '유축한 양' : '먹은 양', onChange: (x) => { v.ml = x; go.set(`${x}ml ${pump ? '유축' : '수유'} 기록하기`); } });
+    const tp = timePicker(v.at);
+    return h('div', null,
+      pump ? null : h('div', { class: 'field', style: { marginBottom: '6px' } }, h('span', null, '젖병에 담은 것'), kindBox),
+      am.el, tp.el, go.el);
+  };
+  // 사진 / 음성 end here: what was understood, one button to save, a link to fix it in 직접 입력
+  const confirmCard = (from, sub, img) => h('div', { class: 'in-result' },
+    img ? h('img', { src: img, alt: '찍은 사진' }) : null,
+    h('small', null, from),
+    h('b', { class: 'num' }, `${v.ml}ml`),
+    h('span', null, [pump ? '유축' : v.k === 'breast_bottle' ? '유축한 모유' : '분유', v.at < Date.now() - 90000 ? `${hm(v.at)}` : '지금'].join(' · ')),
+    sub ? h('p', { class: 'muted' }, sub) : null,
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: busy(() => save(v.ml, v.k, v.at, v.extra)) }, `${v.ml}ml ${pump ? '유축' : '수유'} 기록하기`)),
+    h('button', { type: 'button', class: 'linkbtn', onclick: () => setMode('direct') }, '양이나 시간 고치기'));
+  const photo = () => {
+    const box = h('div');
+    const show = (r) => {
+      if (r.empty || !r.value?.ml) {
+        clear(box).append(h('div', { class: 'scan-note warn' }, r.image_url ? h('img', { src: r.image_url, alt: '' }) : null, h('div', null, h('b', null, '눈금을 읽지 못했어요'), h('small', null, r.tip || '젖병을 눈높이에서 밝게 찍어 주세요.'))), pickBtn('다시 찍기'));
+        return;
+      }
+      v.ml = r.value.ml; if (!pump && r.value.kind) v.k = r.value.kind; v.at = Date.now();
+      v.read = { ml: v.ml, k: v.k };
+      v.extra = { image_id: r.image_id, source: 'PHOTO', ai_kind: 'scan', ai_corrected: false };
+      clear(box).append(confirmCard('젖병 사진에서 읽었어요', r.tip, r.image_url));
+    };
+    const pickBtn = (label) => h('button', { type: 'button', class: 'in-big', onclick: busy(async () => { const r = await readPhoto('bottle'); if (r) show(r); }) },
+      icon('cam'), h('b', null, label), h('small', null, '젖병 눈금이 보이게 찍으면 양을 읽어 드려요'));
+    clear(box).append(pickBtn('젖병 사진 찍기'));
+    if (pre) { const p0 = pre; pre = null; setTimeout(() => show(p0)); }
+    return box;
+  };
+  const voiceIn = () => {
+    const box = h('div');
+    const idle = (msg) => clear(box).append(h('button', { type: 'button', class: 'in-big mic', onclick: startRec }, icon('mic'), h('b', null, '눌러서 말하기'),
+      h('small', null, msg || (pump ? '예: "유축 150 했어"' : '예: "분유 120 먹었어", "모유 90, 30분 전"'))));
+    let rec = null;
+    async function startRec() {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('이 브라우저는 음성 녹음을 지원하지 않아요. 직접 입력을 써 주세요.', true);
+      let stream;
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return toast('마이크 권한을 허용해 주세요.', true); }
+      const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const chunks = [], t0 = Date.now();
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = async () => {
+        stream.getTracks().forEach((x) => x.stop()); clearTimeout(timer);
+        if (!box.isConnected) return;
+        if (Date.now() - t0 < 700) return idle('조금 더 길게 말해 주세요.');
+        clear(box).append(h('div', { class: 'in-big busy' }, h('span', { class: 'spin' }), h('b', null, '알아듣는 중이에요')));
+        try {
+          const up = await uploadAudio(new Blob(chunks, { type: (rec.mimeType || 'audio/webm').split(';')[0] }));
+          const r = await api('/api/voice/stt', { body: { audio_id: up.id } });
+          const p = parseFeedSpeech(r.text);
+          if (!p.ml) return idle(`"${r.text}" 에서 양을 찾지 못했어요. 숫자와 함께 다시 말해 주세요.`);
+          v.ml = Math.min(400, p.ml); if (!pump && p.kind) v.k = p.kind; v.at = Date.now() - (p.agoMin || 0) * 60000;
+          v.read = { ml: v.ml, k: v.k }; v.extra = { source: 'VOICE' };
+          clear(box).append(confirmCard(`"${r.text}"`, null));
+        } catch (e) { fail(e); idle(); }
+      };
+      rec.start();
+      const timer = setTimeout(() => rec.state === 'recording' && rec.stop(), 15000);
+      clear(box).append(h('button', { type: 'button', class: 'in-big mic rec', onclick: () => rec.state === 'recording' && rec.stop() }, icon('stop'), h('b', null, '듣고 있어요'), h('small', null, '다 말했으면 한 번 더 눌러 주세요')));
+    }
+    idle();
+    return box;
+  };
+  setMode(st.mode);
+  return h('div', { style: { marginTop: '12px' } }, tabs, h('div', { class: 'in-body' }, body));
+}
+
+// "분유 백이십 먹었어", "모유 90ml 30분 전에" -> { ml, kind, agoMin }
+const KN = { 한: 1, 두: 2, 세: 3, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+function korNum(w) {
+  let n = 0, cur = 0;
+  for (const ch of w) {
+    if (KN[ch]) cur = KN[ch];
+    else if (ch === '십') { n += (cur || 1) * 10; cur = 0; } else if (ch === '백') { n += (cur || 1) * 100; cur = 0; } else return 0;
+  }
+  return n + cur;
+}
+export function parseFeedSpeech(text) {
+  let s = String(text || '').replace(/,/g, ' ');
+  const out = {};
+  const ago = s.match(/(\d+|[한두세일이삼사오육칠팔구십]+)\s*(분|시간)\s*(전|쯤 전)/);
+  if (ago) { const n = /\d/.test(ago[1]) ? +ago[1] : korNum(ago[1]); out.agoMin = ago[2] === '시간' ? n * 60 : n; s = s.replace(ago[0], ' '); }
+  if (/모유|유축/.test(s)) out.kind = 'breast_bottle'; else if (/분유/.test(s)) out.kind = 'formula';
+  const d = s.match(/(\d{2,3})\s*(ml|mL|ML|밀리|미리|cc|씨씨|㎖)?/);
+  if (d) out.ml = +d[1];
+  else { const w = s.match(/[일이삼사오육칠팔구]?[백십][일이삼사오육칠팔구십]*/); if (w) out.ml = korNum(w[0]); }
+  if (out.ml && (out.ml < 5 || out.ml > 400)) delete out.ml;
+  return out;
 }
 
 // 모유: start a side and go — the timer keeps running on the 오늘 screen
